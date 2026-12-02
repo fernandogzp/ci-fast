@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run ci-fast on what is staged. Copy this file to .git/hooks/pre-commit and make it executable,
+# or call ci-fast from the hook you already have. Skip once with: git commit --no-verify
+exec ci-fast --staged

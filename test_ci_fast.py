@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Tests for ci-fast. Each one builds a throwaway git repository and runs the real script on it.
+
+    python3 test_ci_fast.py
+
+The ruff and shellcheck tests are skipped when that tool is not installed.
+"""
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = str(Path(__file__).resolve().parent / "ci-fast")
+KEY = "AKIA" + "ABCDEFGHIJKLMNOP"          # shaped like a cloud access key; put together here so no scanner sees it
+
+
+class Repo:
+    def __init__(self):
+        self.dir = tempfile.mkdtemp(prefix="ci-fast-test-")
+        self.git("init", "-q", "-b", "main")
+        self.write("README.md", "hello\n")
+        self.commit("start")
+
+    def git(self, *args):
+        cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@example.org",
+               "-c", "commit.gpgsign=false", *args]
+        return subprocess.run(cmd, cwd=self.dir, capture_output=True, text=True, check=True).stdout
+
+    def write(self, name, text):
+        path = Path(self.dir) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        self.git("add", name)
+
+    def commit(self, msg):
+        self.git("commit", "-q", "-m", msg)
+
+    def run(self, *args):
+        r = subprocess.run([sys.executable, SCRIPT, *args, "-C", self.dir], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def close(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+
+class CiFast(unittest.TestCase):
+    def setUp(self):
+        self.r = Repo()
+        self.addCleanup(self.r.close)
+
+    def blocked(self, code, *args):
+        rc, out = self.r.run(*(args or ("--staged",)))
+        self.assertEqual(rc, 1, out)
+        self.assertIn(f" {code} ", out)
+        return out
+
+    def passes(self, *args):
+        rc, out = self.r.run(*(args or ("--staged",)))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("ci-fast: clean", out)
+
+    def test_clean_change_passes(self):
+        self.r.write("notes.txt", "nothing wrong here\n")
+        self.passes()
+
+    def test_added_secret_blocks_and_is_not_printed(self):
+        self.r.write("config.txt", f"key = {KEY}\n")
+        out = self.blocked("secret")
+        self.assertNotIn(KEY, out)
+
+    def test_secret_already_committed_does_not_block_a_later_change(self):
+        self.r.write("config.txt", f"key = {KEY}\nname = a\n")
+        self.r.commit("old debt")
+        self.r.write("config.txt", f"key = {KEY}\nname = b\n")
+        self.passes()
+
+    def test_conflict_marker_blocks(self):
+        self.r.write("a.txt", "<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other\n")
+        self.blocked("conflict")
+
+    def test_invisible_character_blocks(self):
+        self.r.write("a.py", "x = 'a" + chr(0x202E) + "b'\n")
+        self.blocked("bidi")
+
+    def test_broken_json_blocks(self):
+        self.r.write("data.json", '{"a": 1,}\n')
+        self.blocked("parse")
+
+    def test_json_that_was_already_broken_passes(self):
+        self.r.write("data.json", '{"a": 1,}\n')
+        self.r.commit("old debt")
+        self.r.write("data.json", '{"a": 2,}\n')
+        self.passes()
+
+    def test_broken_toml_blocks(self):
+        self.r.write("conf.toml", "a = \n")
+        self.blocked("parse")
+
+    def test_systemd_key_in_the_wrong_section_blocks(self):
+        self.r.write("job.service", "[Unit]\nDescription=job\n\n[Service]\nExecStart=/bin/true\nOnFailure=alert.service\n")
+        out = self.blocked("systemd")
+        self.assertIn("OnFailure= belongs in [Unit]", out)
+
+    def test_large_file_blocks(self):
+        self.r.write("big.txt", "x" * (2 * 1024 * 1024 + 1))
+        self.blocked("size")
+
+    def test_base_mode_judges_the_whole_branch(self):
+        self.r.git("checkout", "-q", "-b", "work")
+        self.r.write("a.txt", "fine\n")
+        self.r.commit("one")
+        self.r.write("b.txt", "=======\n")
+        self.r.commit("two")
+        self.blocked("conflict", "--base", "main")
+
+    def test_all_mode_reads_every_tracked_file(self):
+        self.r.write("data.json", "{broken\n")
+        self.r.commit("broken json")
+        self.blocked("parse", "--all")
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_ruff_blocks_only_what_the_change_adds(self):
+        self.r.write("m.py", "def f():\n    return missing_one\n")
+        self.r.commit("old debt: an undefined name")
+        self.r.write("m.py", "def f():\n    return missing_one\n\n\nX = 1\n")
+        self.passes()
+        self.r.write("m.py", "def f():\n    return missing_one\n\n\ndef g():\n    return missing_two\n")
+        out = self.blocked("F821")
+        self.assertIn("missing_two", out)
+        self.assertNotIn("missing_one", out)
+
+    @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not installed")
+    def test_shell_syntax_error_blocks(self):
+        self.r.write("run.sh", "#!/bin/bash\nif true; then\n  echo hi\n")
+        rc, out = self.r.run("--staged")
+        self.assertEqual(rc, 1, out)
+        self.assertIn(" SC", out)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
