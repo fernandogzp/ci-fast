@@ -89,9 +89,12 @@ executable, or call `ci-fast --staged` from the hook you already have.
 - git and Python 3.11 or newer (it uses `tomllib`).
 - Optional: ruff, shellcheck, PyYAML. When one is missing, its check is skipped without a message.
 
-Tested on one machine only: Python 3.12.3, ruff 0.15.5, shellcheck 0.9.0, git version 2.43.0, Ubuntu 24.04, arm64.
+Tested in two places: my machine (Python 3.12.3, ruff 0.15.5, shellcheck 0.9.0, git version 2.43.0, Ubuntu 24.04,
+arm64) and GitHub's ubuntu-24.04 runner on every push.
 
 ## Tests
+
+The same lint and tests run on GitHub on every push: see [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 `python3 test_ci_fast.py` builds a throwaway git repository for each test and runs the real script on it.
 This is its real output:
