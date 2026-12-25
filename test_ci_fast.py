@@ -254,6 +254,24 @@ class CiFast(unittest.TestCase):
         out = self.blocked("F821", "--all")
         self.assertIn("missing_one", out)
 
+    def test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising(self):
+        import importlib.machinery
+        import importlib.util
+
+        loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
+        spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        self.assertEqual(module.added_lines(self.r.dir, "README.md", ["no-such-rev..HEAD"]), [])
+
+    def test_a_removed_line_is_not_flagged_as_an_added_line(self):
+        self.r.write("config.txt", f"key = {KEY}\nkeep = 1\n")
+        self.r.commit("old debt: secret-shaped string in the file")
+        self.r.write("config.txt", "keep = 1\n")  # the change only removes a line
+        rc, out = self.r.run("--staged")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("ci-fast: clean", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
