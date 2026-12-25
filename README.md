@@ -100,23 +100,47 @@ The same lint and tests run on GitHub on every push: see [`.github/workflows/ci.
 This is its real output:
 
 ```
+test_a_removed_line_is_not_flagged_as_an_added_line (__main__.CiFast.test_a_removed_line_is_not_flagged_as_an_added_line) ... ok
+test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising (__main__.CiFast.test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising) ... ok
 test_added_secret_blocks_and_is_not_printed (__main__.CiFast.test_added_secret_blocks_and_is_not_printed) ... ok
+test_all_mode_blocks_secret_in_non_fixture_file (__main__.CiFast.test_all_mode_blocks_secret_in_non_fixture_file) ... ok
+test_all_mode_ignores_secret_in_fixture_file (__main__.CiFast.test_all_mode_ignores_secret_in_fixture_file) ... ok
 test_all_mode_reads_every_tracked_file (__main__.CiFast.test_all_mode_reads_every_tracked_file) ... ok
+test_all_mode_report_first_line_number (__main__.CiFast.test_all_mode_report_first_line_number) ... ok
+test_all_mode_reports_ruff_problems (__main__.CiFast.test_all_mode_reports_ruff_problems) ... ok
 test_base_mode_judges_the_whole_branch (__main__.CiFast.test_base_mode_judges_the_whole_branch) ... ok
 test_broken_json_blocks (__main__.CiFast.test_broken_json_blocks) ... ok
+test_broken_json_reports_line_zero (__main__.CiFast.test_broken_json_reports_line_zero) ... ok
 test_broken_toml_blocks (__main__.CiFast.test_broken_toml_blocks) ... ok
+test_check_without_mode_arguments_scans_all_tracked_files (__main__.CiFast.test_check_without_mode_arguments_scans_all_tracked_files) ... ok
 test_clean_change_passes (__main__.CiFast.test_clean_change_passes) ... ok
 test_conflict_marker_blocks (__main__.CiFast.test_conflict_marker_blocks) ... ok
+test_file_exactly_at_the_size_limit_passes (__main__.CiFast.test_file_exactly_at_the_size_limit_passes) ... ok
+test_file_grown_past_the_limit_from_exactly_the_limit_blocks (__main__.CiFast.test_file_grown_past_the_limit_from_exactly_the_limit_blocks) ... ok
+test_file_with_shell_shebang_is_checked (__main__.CiFast.test_file_with_shell_shebang_is_checked) ... ok
+test_help_says_what_the_program_is (__main__.CiFast.test_help_says_what_the_program_is) ... ok
 test_invisible_character_blocks (__main__.CiFast.test_invisible_character_blocks) ... ok
 test_json_that_was_already_broken_passes (__main__.CiFast.test_json_that_was_already_broken_passes) ... ok
 test_large_file_blocks (__main__.CiFast.test_large_file_blocks) ... ok
+test_large_file_reports_line_zero (__main__.CiFast.test_large_file_reports_line_zero) ... ok
+test_large_file_size_message_uses_kb_from_the_limit (__main__.CiFast.test_large_file_size_message_uses_kb_from_the_limit) ... ok
+test_mode_argument_is_required (__main__.CiFast.test_mode_argument_is_required) ... ok
+test_nul_after_the_binary_prefix_is_not_skipped (__main__.CiFast.test_nul_after_the_binary_prefix_is_not_skipped) ... ok
+test_repo_ruff_config_is_used_when_present (__main__.CiFast.test_repo_ruff_config_is_used_when_present) ... ok
 test_ruff_blocks_only_what_the_change_adds (__main__.CiFast.test_ruff_blocks_only_what_the_change_adds) ... ok
 test_secret_already_committed_does_not_block_a_later_change (__main__.CiFast.test_secret_already_committed_does_not_block_a_later_change) ... ok
+test_shell_script_without_shebang_is_checked (__main__.CiFast.test_shell_script_without_shebang_is_checked) ... ok
 test_shell_syntax_error_blocks (__main__.CiFast.test_shell_syntax_error_blocks) ... ok
+test_staged_ruff_config_is_used_before_it_is_committed (__main__.CiFast.test_staged_ruff_config_is_used_before_it_is_committed) ... ok
+test_systemd_key_already_misplaced_does_not_block_a_later_change (__main__.CiFast.test_systemd_key_already_misplaced_does_not_block_a_later_change) ... ok
 test_systemd_key_in_the_wrong_section_blocks (__main__.CiFast.test_systemd_key_in_the_wrong_section_blocks) ... ok
+test_systemd_line_with_unclosed_section_bracket_is_ignored (__main__.CiFast.test_systemd_line_with_unclosed_section_bracket_is_ignored) ... ok
+test_systemd_reports_the_real_line_number (__main__.CiFast.test_systemd_reports_the_real_line_number) ... ok
+test_the_time_it_reports_is_the_time_it_took (__main__.CiFast.test_the_time_it_reports_is_the_time_it_took) ... ok
+test_valid_systemd_unit_has_no_problems (__main__.CiFast.test_valid_systemd_unit_has_no_problems) ... ok
 
 ----------------------------------------------------------------------
-Ran 14 tests in 4.249s
+Ran 38 tests in 5.830s
 
 OK
 ```
