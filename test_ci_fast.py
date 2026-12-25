@@ -203,6 +203,24 @@ class CiFast(unittest.TestCase):
         self.r.write("job.service", "[Unit]\nDescription=job\n\n[Service]\nExecStart=/bin/true\n")
         self.passes()
 
+    def test_file_exactly_at_the_size_limit_passes(self):
+        limit = 2 * 1024 * 1024
+        self.r.write("big.txt", "x" * limit)
+        self.passes()
+
+    def test_large_file_size_message_uses_kb_from_the_limit(self):
+        self.r.write("big.txt", "x" * (2 * 1024 * 1024 + 1))
+        out = self.blocked("size")
+        self.assertIn("big.txt:0: size 2048 KB file", out)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_repo_ruff_config_is_used_when_present(self):
+        for name in ("ruff.toml", ".ruff.toml", "pyproject.toml"):
+            self.r.write(name, "[lint]\nselect = [\"F401\"]\n")
+        self.r.commit("add ruff config")
+        self.r.write("m.py", "import os\n")
+        self.blocked("F401")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
