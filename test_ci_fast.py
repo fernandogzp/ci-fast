@@ -236,6 +236,24 @@ class CiFast(unittest.TestCase):
         out = self.blocked("conflict", "--all")
         self.assertIn("a.txt:1: conflict", out)
 
+    def test_all_mode_blocks_secret_in_non_fixture_file(self):
+        self.r.write("config.txt", f"key = {KEY}\n")
+        self.r.commit("committed secret")
+        out = self.blocked("secret", "--all")
+        self.assertNotIn(KEY, out)
+
+    def test_all_mode_ignores_secret_in_fixture_file(self):
+        self.r.write("tests/fixture.txt", f"key = {KEY}\n")
+        self.r.commit("fixture secret")
+        self.passes("--all")
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_all_mode_reports_ruff_problems(self):
+        self.r.write("m.py", "def f():\n    return missing_one\n")
+        self.r.commit("undefined name")
+        out = self.blocked("F821", "--all")
+        self.assertIn("missing_one", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
