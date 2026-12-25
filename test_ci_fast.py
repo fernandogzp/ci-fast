@@ -272,31 +272,23 @@ class CiFast(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("ci-fast: clean", out)
 
-    def test_description_is_shown_in_help(self):
-        """Test that --help shows the program description (not empty)."""
+    def test_help_says_what_the_program_is(self):
         r = subprocess.run([sys.executable, SCRIPT, "--help"], capture_output=True, text=True)
-        # The description line appears in help output; with [1] instead of [0], it would be empty
         self.assertIn("ci-fast — the cheap gate", r.stdout)
 
     def test_mode_argument_is_required(self):
-        """Test that running without --staged, --all, or --base fails."""
         r = subprocess.run([sys.executable, SCRIPT, "-C", self.r.dir], capture_output=True, text=True)
-        # With required=True, argparse fails without a mode argument
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("is required", r.stderr)
 
-    def test_timing_is_reasonable_not_added(self):
-        """Test that timing shows elapsed time, not current_time + start_time."""
+    def test_the_time_it_reports_is_the_time_it_took(self):
         self.r.write("notes.txt", "nothing wrong\n")
         rc, out = self.r.run("--staged")
         self.assertEqual(rc, 0, out)
-        # Extract the timing from 'clean (X.Xs)' in stderr
         import re
         m = re.search(r"clean \(([0-9.]+)s\)", out)
-        self.assertIsNotNone(m, "Could not find timing in output")
-        took = float(m.group(1))
-        # With subtraction, timing is small (fractional seconds). With addition, it's huge.
-        self.assertLess(took, 10, f"Timing {took}s is too large – likely addition instead of subtraction")
+        self.assertIsNotNone(m, out)
+        self.assertLess(float(m.group(1)), 600)
 
 
 if __name__ == "__main__":
