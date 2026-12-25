@@ -221,6 +221,21 @@ class CiFast(unittest.TestCase):
         self.r.write("m.py", "import os\n")
         self.blocked("F401")
 
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_staged_ruff_config_is_used_before_it_is_committed(self):
+        self.r.write("pyproject.toml", "[lint]\nselect = [\"F401\"]\n")
+        self.r.write("m.py", "import os\n")
+        self.blocked("F401")
+
+    def test_nul_after_the_binary_prefix_is_not_skipped(self):
+        self.r.write("data.json", '{"a": "' + "x" * 7993 + "\0" + '"}\n')
+        self.blocked("parse")
+
+    def test_all_mode_report_first_line_number(self):
+        self.r.write("a.txt", "<<<<<<< HEAD\nmine\n")
+        out = self.blocked("conflict", "--all")
+        self.assertIn("a.txt:1: conflict", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
