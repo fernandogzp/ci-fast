@@ -189,6 +189,20 @@ class CiFast(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn(" SC", out)
 
+    def test_systemd_reports_the_real_line_number(self):
+        self.r.write("job.service",
+                     "[Unit]\nDescription=job\n\n[Service]\nExecStart=/bin/true\nOnFailure=alert.service\n")
+        out = self.blocked("systemd")
+        self.assertIn("job.service:6: systemd OnFailure= belongs in [Unit]", out)
+
+    def test_systemd_line_with_unclosed_section_bracket_is_ignored(self):
+        self.r.write("job.service", "[Broken\nExecStart=/bin/true\n")
+        self.passes()
+
+    def test_valid_systemd_unit_has_no_problems(self):
+        self.r.write("job.service", "[Unit]\nDescription=job\n\n[Service]\nExecStart=/bin/true\n")
+        self.passes()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
