@@ -162,6 +162,33 @@ class CiFast(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn(" SC", out)
 
+    def test_broken_json_reports_line_zero(self):
+        self.r.write("data.json", '{"a": 1,}\n')
+        out = self.blocked("parse")
+        self.assertIn("data.json:0: parse", out)
+
+    def test_systemd_key_already_misplaced_does_not_block_a_later_change(self):
+        self.r.write("job.service",
+                     "[Unit]\nDescription=job\n\n[Service]\nExecStart=/bin/true\nOnFailure=alert.service\n")
+        self.r.commit("old debt: misplaced OnFailure")
+        self.r.write("job.service",
+                     "[Unit]\nDescription=job\n\n[Service]\nExecStart=/bin/false\nOnFailure=alert.service\n")
+        self.passes()
+
+    @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not installed")
+    def test_shell_script_without_shebang_is_checked(self):
+        self.r.write("run.sh", "if true; then\n  echo hi\n")
+        rc, out = self.r.run("--staged")
+        self.assertEqual(rc, 1, out)
+        self.assertIn(" SC", out)
+
+    @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not installed")
+    def test_file_with_shell_shebang_is_checked(self):
+        self.r.write("run", "#!/bin/bash\nif true; then\n  echo hi\n")
+        rc, out = self.r.run("--staged")
+        self.assertEqual(rc, 1, out)
+        self.assertIn(" SC", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
