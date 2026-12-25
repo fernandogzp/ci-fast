@@ -107,6 +107,30 @@ class CiFast(unittest.TestCase):
         self.r.write("big.txt", "x" * (2 * 1024 * 1024 + 1))
         self.blocked("size")
 
+    def test_large_file_reports_line_zero(self):
+        self.r.write("big.txt", "x" * (2 * 1024 * 1024 + 1))
+        out = self.blocked("size")
+        self.assertIn("big.txt:0: size", out)
+
+    def test_file_grown_past_the_limit_from_exactly_the_limit_blocks(self):
+        limit = 2 * 1024 * 1024
+        self.r.write("big.txt", "x" * limit)
+        self.r.commit("file exactly at the limit")
+        self.r.write("big.txt", "x" * (limit + 1))
+        self.blocked("size")
+
+    def test_check_without_mode_arguments_scans_all_tracked_files(self):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
+        spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        self.r.write("data.json", "{broken\n")
+        self.r.commit("broken json, nothing staged")
+        problems = module.check(self.r.dir)
+        self.assertTrue(any(code == "parse" for _, _, code, _ in problems), problems)
+
     def test_base_mode_judges_the_whole_branch(self):
         self.r.git("checkout", "-q", "-b", "work")
         self.r.write("a.txt", "fine\n")
