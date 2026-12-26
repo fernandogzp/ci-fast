@@ -300,6 +300,36 @@ class CiFast(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("is required", r.stderr)
 
+    def test_jsonl_parse_error_reports_the_bad_line_number(self):
+        self.r.write("data.jsonl", '{"a": 1}\n{"b": 2}\nnot json\n')
+        out = self.blocked("parse")
+        self.assertIn("data.jsonl:0: parse line 3:", out)
+
+    def test_parse_problem_jsonl_returns_the_line_prefixed_error(self):
+        import importlib.machinery
+        import importlib.util
+
+        loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
+        spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        result = module.parse_problem("data.jsonl", '{"a": 1}\nnot json\n')
+        self.assertIsNotNone(result)
+        self.assertTrue(result.startswith("line 2: "), result)
+
+    def test_parse_error_message_keeps_at_most_200_chars(self):
+        import importlib.machinery
+        import importlib.util
+        from unittest import mock
+
+        loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
+        spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        with mock.patch.object(module.json, "loads", side_effect=ValueError("e" * 250)):
+            result = module.parse_problem("data.json", "{}")
+        self.assertEqual(result, "e" * 200)
+
     def test_the_time_it_reports_is_the_time_it_took(self):
         self.r.write("notes.txt", "nothing wrong\n")
         rc, out = self.r.run("--staged")
