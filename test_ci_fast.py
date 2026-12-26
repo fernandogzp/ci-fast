@@ -155,6 +155,25 @@ class CiFast(unittest.TestCase):
         self.assertIn("missing_two", out)
         self.assertNotIn("missing_one", out)
 
+    def test_ruff_unparseable_output_reports_stderr_truncated_to_200_chars(self):
+        import importlib.machinery
+        import importlib.util
+        import os
+        from unittest import mock
+
+        loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
+        spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as bin_dir:
+            fake = Path(bin_dir) / "ruff"
+            fake.write_text("#!/usr/bin/env python3\nimport sys\nsys.stdout.write('not json')\n"
+                            "sys.stderr.write('e' * 250)\nsys.exit(1)\n", encoding="utf-8")
+            fake.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}):
+                result = module.ruff_findings(self.r.dir, "m.py", b"x = 1\n", [])
+        self.assertEqual(result, [("ruff", 0, "e" * 200)])
+
     @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not installed")
     def test_shell_syntax_error_blocks(self):
         self.r.write("run.sh", "#!/bin/bash\nif true; then\n  echo hi\n")
