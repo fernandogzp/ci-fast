@@ -121,13 +121,17 @@ test_file_with_shell_shebang_is_checked (__main__.CiFast.test_file_with_shell_sh
 test_help_says_what_the_program_is (__main__.CiFast.test_help_says_what_the_program_is) ... ok
 test_invisible_character_blocks (__main__.CiFast.test_invisible_character_blocks) ... ok
 test_json_that_was_already_broken_passes (__main__.CiFast.test_json_that_was_already_broken_passes) ... ok
+test_jsonl_parse_error_reports_the_bad_line_number (__main__.CiFast.test_jsonl_parse_error_reports_the_bad_line_number) ... ok
 test_large_file_blocks (__main__.CiFast.test_large_file_blocks) ... ok
 test_large_file_reports_line_zero (__main__.CiFast.test_large_file_reports_line_zero) ... ok
 test_large_file_size_message_uses_kb_from_the_limit (__main__.CiFast.test_large_file_size_message_uses_kb_from_the_limit) ... ok
 test_mode_argument_is_required (__main__.CiFast.test_mode_argument_is_required) ... ok
 test_nul_after_the_binary_prefix_is_not_skipped (__main__.CiFast.test_nul_after_the_binary_prefix_is_not_skipped) ... ok
+test_parse_error_message_keeps_at_most_200_chars (__main__.CiFast.test_parse_error_message_keeps_at_most_200_chars) ... ok
+test_parse_problem_jsonl_returns_the_line_prefixed_error (__main__.CiFast.test_parse_problem_jsonl_returns_the_line_prefixed_error) ... ok
 test_repo_ruff_config_is_used_when_present (__main__.CiFast.test_repo_ruff_config_is_used_when_present) ... ok
 test_ruff_blocks_only_what_the_change_adds (__main__.CiFast.test_ruff_blocks_only_what_the_change_adds) ... ok
+test_ruff_unparseable_output_reports_stderr_truncated_to_200_chars (__main__.CiFast.test_ruff_unparseable_output_reports_stderr_truncated_to_200_chars) ... ok
 test_secret_already_committed_does_not_block_a_later_change (__main__.CiFast.test_secret_already_committed_does_not_block_a_later_change) ... ok
 test_shell_script_without_shebang_is_checked (__main__.CiFast.test_shell_script_without_shebang_is_checked) ... ok
 test_shell_syntax_error_blocks (__main__.CiFast.test_shell_syntax_error_blocks) ... ok
@@ -140,7 +144,7 @@ test_the_time_it_reports_is_the_time_it_took (__main__.CiFast.test_the_time_it_r
 test_valid_systemd_unit_has_no_problems (__main__.CiFast.test_valid_systemd_unit_has_no_problems) ... ok
 
 ----------------------------------------------------------------------
-Ran 38 tests in 5.830s
+Ran 42 tests in 10.637s
 
 OK
 ```
