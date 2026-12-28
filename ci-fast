@@ -18,6 +18,7 @@ and fails (a broken ruff config, say) blocks.
 """
 import argparse
 import collections
+import io
 import json
 import os
 import re
@@ -25,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tokenize
 
 try:
     import tomllib  # Python 3.11+
@@ -102,10 +104,11 @@ def tool_json(tool, cmd, cwd, data=None):
 
 
 def ruff_findings(cwd, path, data, ruff_args):
-    try:
-        data.decode()
-    except UnicodeDecodeError:  # Python allows other encodings (PEP 263), ruff reads only UTF-8
-        data = data.decode("latin-1").encode()
+    if not is_utf8(data):  # Python allows other encodings (PEP 263), ruff reads only UTF-8
+        try:
+            data = data.decode(tokenize.detect_encoding(io.BytesIO(data).readline)[0]).encode()
+        except (SyntaxError, LookupError, ValueError):
+            pass  # Python refuses this file too: let ruff say so
     name = os.fsencode(path).decode("utf-8", "replace")  # ruff takes only UTF-8, and "=" keeps "-x.py" a value
     found, failed = tool_json("ruff", ["ruff", "check", "--no-cache", "--output-format", "json", *ruff_args,
                                        f"--stdin-filename={name}", "-"], cwd, data)
@@ -127,8 +130,12 @@ def strip_jsonc(text):
 def any_tag_loader():
     """YAML's safe loader that takes any custom tag (!Ref, !Sub): the rest must load, `v: {{ x }}` without quotes does not."""
     class AnyTag(yaml.SafeLoader):
-        pass
-    AnyTag.add_multi_constructor("!", lambda loader, suffix, node: None)
+        def flatten_mapping(self, node):
+            # `<<: !include x.yaml`: what it merges is known only to the program that reads it
+            node.value = [(k, v) for k, v in node.value if k.tag != "tag:yaml.org,2002:merge" or not any(
+                n.tag.startswith("!") for n in [v, *(v.value if isinstance(v, yaml.SequenceNode) else [])])]
+            super().flatten_mapping(node)
+    AnyTag.add_multi_constructor("", lambda loader, suffix, node: None)  # "": also !!python/name:… and %TAG handles
     return AnyTag
 
 
@@ -209,6 +216,23 @@ def changed_files(cwd, diff_args):
             yield path, None if status[0] in "AT" else path  # T: a symlink became a file, or the reverse
 
 
+def tracked_files(cwd):
+    """(path, None) for every tracked file except links: a link holds a path, not Python or JSON."""
+    modes = {}
+    for entry in git_names("ls-files", "-s", "-z", cwd=cwd):  # "<mode> <id> <stage>\t<path>"
+        meta, path = entry.split("\t", 1)
+        modes[path] = meta.split()[0]
+    return ((path, None) for path, mode in modes.items() if mode != "120000")
+
+
+def is_utf8(data):
+    try:
+        data.decode()
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
 def has_ruff_config(cwd, ref):
     """A pyproject.toml counts only when it configures ruff: most of them do not."""
     for name in RUFF_CONFIGS:
@@ -246,8 +270,8 @@ def check(cwd, staged=False, base=None):
     if ratchet:
         files = changed_files(cwd, diff_args)
     else:
-        files = ((path, None) for path in git_names("ls-files", "-z", cwd=cwd))
-    problems = []
+        files = tracked_files(cwd)
+    problems, secret, other_encoding = [], set(), set()
     for path, old_path in files:
         new = blob(cwd, new_ref, path) if ratchet else read_file(cwd, path)
         if new is None:
@@ -263,7 +287,10 @@ def check(cwd, staged=False, base=None):
         is_script = not path.endswith(".py") and SHEBANG_PYTHON.match(text)
         tools = []
         # --all runs ruff on the whole tree below, which does not find scripts without ".py"
-        if have_ruff and (is_script or (ratchet and path.endswith(".py"))):
+        # and which refuses a file in another encoding
+        if not ratchet and path.endswith(".py") and not is_utf8(new):
+            other_encoding.add(path)
+        if have_ruff and (is_script or path in other_encoding or (ratchet and path.endswith(".py"))):
             name = path + ".py" if is_script else path
             tools.append(lambda d, name=name: ruff_findings(cwd, name, d, ruff_args))
         if have_sc and is_shell:
@@ -282,6 +309,8 @@ def check(cwd, staged=False, base=None):
                 problems += [(name, ln, c, msg) for c, ln, msg in now if HARD.match(c)]
         p = parse_problem(path, text)
         if p and (not ratchet or old is None or parse_problem(path, old.decode("utf-8", "replace")) is None):
+            if SECRET.search(text):  # a parser may quote a piece of it, and names no line
+                p = "message not shown: this file holds a secret-shaped string"
             problems.append((path, 0, "parse", p))
         unit_now = unit_problems(path, text)
         if unit_now:
@@ -289,6 +318,7 @@ def check(cwd, staged=False, base=None):
                 if ratchet and old is not None else collections.Counter()
             grew = {m for m, k in collections.Counter(m for _, m in unit_now).items() if k > had[m]}
             problems += [(path, ln, "systemd", m) for ln, m in unit_now if m in grew]
+        secret |= {(path, n) for n, line in enumerate(text.split("\n"), 1) if SECRET.search(line)}
         lines = added_lines(cwd, path, diff_args, old_path)
         if lines is None:
             lines = list(enumerate((ln.removesuffix("\r") for ln in text.split("\n")), 1))
@@ -310,12 +340,10 @@ def check(cwd, staged=False, base=None):
         if failed:
             problems.append((".", 0, failed[0], failed[2]))
         for f in found or []:
-            code = f["code"] or "E999"
-            if HARD.match(code):
-                problems.append((f["filename"].removeprefix(str(cwd_abs(cwd)) + "/"), f["location"]["row"], code,
-                                 f["message"]))
+            code, path = f["code"] or "E999", f["filename"].removeprefix(str(cwd_abs(cwd)) + "/")
+            if HARD.match(code) and not (code == "E902" and path in other_encoding):  # checked above
+                problems.append((path, f["location"]["row"], code, f["message"]))
     # a linter may quote a token, or a piece of one: `sk-ant-…` without quotes is several names to Python
-    secret = {(path, ln) for path, ln, code, _ in problems if code == "secret"}
     return [(path, ln, code, "message not shown: this line holds a secret-shaped string"
              if (path, ln) in secret and code != "secret" else redact(msg)) for path, ln, code, msg in problems]
 

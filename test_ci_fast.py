@@ -602,6 +602,43 @@ class CiFast(unittest.TestCase):
         self.r.git("add", "a.py")
         self.assertIn("missing_one", self.blocked("F821"))
 
+    def raw(self, name, data):
+        path = os.path.join(self.r.dir, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        self.r.git("add", name)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_a_declared_encoding_is_used_and_a_missing_or_wrong_one_blocks(self):
+        good = {"shift_jis": "\u8868", "gbk": "\u4f60\u597d", "cp1251": "\u0434\u0430", "latin-1": "caf\u00e9"}
+        for codec, word in good.items():
+            self.raw("a.py", f'# coding: {codec}\nx = "{word}"\n'.encode(codec))
+            for mode in ("--staged", "--all"):
+                self.passes(mode)
+            self.raw("a.py", f'# coding: {codec}\nx = "{word}"\nprint(missing_one)\n'.encode(codec))
+            for mode in ("--staged", "--all"):
+                self.assertIn("missing_one", self.blocked("F821", mode))
+        for head in (b"# notes\n", b"# coding: utf-8\n", b"# coding: no-such-codec\n"):
+            self.raw("a.py", head + b'x = "caf\xe9"\n')          # Python refuses each of these
+            for mode in ("--staged", "--all"):
+                self.assertEqual(self.blocked("ruff", mode).count("a.py:"), 1)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_no_piece_of_a_token_is_printed_where_the_token_itself_is_not_reported(self):
+        tail = "Zq9" * 12
+        line = f"X = sk-ant-{'api03'}-{tail}\n"
+        self.r.write("tests/t.py", line)
+        self.assertNotIn(tail, self.blocked("F821", "--all"))
+        self.r.write("t.py", line)
+        self.r.commit("it was there before")
+        self.r.write("t.py", line + "y = 1\n" + line)
+        self.assertNotIn(tail, self.blocked("secret"))
+
+    def test_a_parser_says_nothing_about_a_file_with_a_token(self):
+        self.r.write("c.json", '{"a": ' + TOKEN + "}\n")
+        for mode in ("--staged", "--all"):
+            self.assertIn("c.json:0: parse message not shown", self.blocked("parse", mode))
+
     def test_a_link_in_place_of_a_file_is_not_read_as_code(self):
         self.r.write("lib/x.py", "x = 1\n")
         self.r.write("lib/c.json", "{}\n")
@@ -612,7 +649,11 @@ class CiFast(unittest.TestCase):
             os.remove(os.path.join(self.r.dir, name))
             os.symlink("lib/" + name, os.path.join(self.r.dir, name))
         self.r.git("add", "-A")
-        self.passes()
+        self.r.write("notes.txt", "not json\n")
+        os.symlink("notes.txt", os.path.join(self.r.dir, "new.json"))
+        self.r.git("add", "-A")
+        for mode in ("--staged", "--all"):
+            self.passes(mode)
 
     def test_yaml_that_does_not_load_blocks(self):
         try:
@@ -622,8 +663,13 @@ class CiFast(unittest.TestCase):
         for text in ("version: {{ version }}\n", "a: 2026-99-99\n"):
             self.r.write("v.yaml", text)
             self.blocked("parse")
-        self.r.write("v.yaml", "a: !Sub '${x}'\nb: !GetAtt [a, b]\nc: !Ref\n  d: 1\n")
-        self.passes()
+        for text in ("a: !Sub '${x}'\nb: !GetAtt [a, b]\nc: !Ref\n  d: 1\n",
+                     "emoji_index: !!python/name:material.extensions.emoji.twemoji\n",
+                     "<<: !include common.yaml\na: 1\n", "<<: [!include a.yaml, {b: 1}]\na: 1\n", "x: &a {b: 1}\ny:\n  <<: *a\n",
+                     "%TAG !u! tag:unity3d.com,2011:\n--- !u!1 &1\nGameObject:\n  m_Name: x\n", "- =\n", "a: !<tag:example.org,2026:x> 1\n"):
+            with self.subTest(text):
+                self.r.write("v.yaml", text)
+                self.passes()
 
     def test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks(self):
         try:

@@ -19,7 +19,7 @@ between you and an unrelated fix.
   bugs: syntax errors and undefined names (`E9,F63,F7,F82`). A script without `.py` counts if its first line
   names Python.
 - **Shell scripts** (`.sh`, or a first line that names `sh` or `bash`), with shellcheck, errors only.
-- **JSON, JSONL, TOML and YAML** must parse. YAML is checked for syntax, so custom tags such as `!Ref` pass.
+- **JSON, JSONL, TOML and YAML** must load. Custom YAML tags such as `!Ref` pass, and what they stand for is not checked.
   `tsconfig*.json`, `jsconfig*.json`, `devcontainer.json` and `.vscode/*.json` may hold comments and trailing commas.
 - **systemd units.** Unknown sections, and keys in the wrong section. `OnFailure=` under `[Service]` is
   accepted by systemd and silently ignored, so the alert you wired never fires.
@@ -27,7 +27,7 @@ between you and an unrelated fix.
   marker.
 - **Invisible characters**: bidi and zero-width characters that make code read differently from what it does.
 - **Secret-shaped strings**: private key headers and a short list of well-known token formats. The value is
-  never printed: what ruff or a parser says about that line is not shown either.
+  never printed: what ruff says about that line, or a parser about that file, is not shown either.
 - **Files over 2 MB.**
 
 ## Three modes
