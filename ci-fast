@@ -318,7 +318,7 @@ def main():
     t0 = time.monotonic()
     try:
         problems = check(a.cwd, staged=a.staged, base=a.base)
-        if not tomllib and any(n.endswith(".toml") for n in git_names("ls-files", "-z", cwd=a.cwd)):
+        if not tomllib and any(n.endswith(".toml") for n in git_names("ls-files", "-z", "--", ":/*.toml", cwd=a.cwd)):
             print("ci-fast: TOML not checked (needs Python 3.11 or newer)", file=sys.stderr)
     except (subprocess.CalledProcessError, OSError) as e:  # not a repository, an unknown REV, no git…
         why = (getattr(e, "stderr", None) or b"").decode("utf-8", "replace").strip()

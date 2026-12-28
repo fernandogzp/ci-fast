@@ -630,7 +630,8 @@ class CiFast(unittest.TestCase):
         code = ("import runpy, sys; sys.modules['tomllib'] = None; sys.argv = sys.argv[1:]; "
                 "runpy.run_path(sys.argv[0], run_name='__main__')")
         self.r.write("conf.toml", "a = \n")
-        r = subprocess.run([sys.executable, "-c", code, SCRIPT, "--staged", "-C", self.r.dir],
+        self.r.write("sub/a.txt", "x\n")
+        r = subprocess.run([sys.executable, "-c", code, SCRIPT, "--staged", "-C", f"{self.r.dir}/sub"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("TOML not checked", r.stderr)
