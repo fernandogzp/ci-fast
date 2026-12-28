@@ -637,6 +637,44 @@ class CiFast(unittest.TestCase):
         self.r.write("t.py", line + "y = 1\n" + line)
         self.assertNotIn(tail, self.blocked("secret"))
 
+    def test_an_old_yaml_value_that_does_not_load_does_not_hide_new_broken_syntax(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        for old in ("v: {{ x }}\n", "d: 0000-00-00\n", "? [a, b]\n: 1\n"):
+            with self.subTest(old):
+                self.r.write("v.yaml", old)
+                self.r.commit("old")
+                self.r.write("v.yaml", old + "c: 1\n")
+                self.passes()                                   # its old debt is not the change's
+                self.r.write("v.yaml", old + "b: [\n")
+                self.blocked("parse")
+
+    def test_a_yaml_value_that_does_not_load_names_its_line(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        for value in ("0000-00-00", "2025-02-30", "!!timestamp soon", '!!int ""'):
+            self.r.write("v.yaml", f"a: 1\nb: {value}\n")
+            self.assertIn("(line 2)", self.blocked("parse"), value)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_no_piece_of_a_token_where_a_lone_carriage_return_ends_a_line(self):
+        tail = "Zq9" * 12
+        line = f"X = sk-ant-{'api03'}-{tail}"
+        for text in (f"# title\r\r\n\r\r\n{line}\r\r\n", f"y = 1\r{line}\r"):
+            self.raw("a.py", text.encode())
+            for mode in ("--staged", "--all"):
+                self.assertNotIn(tail, self.blocked("secret", mode))
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_an_accent_after_the_coding_declaration_is_fine(self):
+        self.raw("a.py", b"# -*- coding: latin-1 -*- caf\xe9\nx = 1\n")
+        for mode in ("--staged", "--all"):
+            self.passes(mode)
+
     @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
     def test_no_piece_of_a_token_from_a_notebook_or_an_untracked_file(self):
         tail = "Zq9" * 12
@@ -689,7 +727,7 @@ class CiFast(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML is not installed")
-        for text, why in (("a: 1\nversion: {{ version }}\n", "found unhashable key (line 2)"), ("a: 2026-99-99\n", "month must be in 1..12"),
+        for text, why in (("a: 1\nversion: {{ version }}\n", "found unhashable key (line 2)"), ("a: 2026-99-99\n", "month must be in 1..12 (line 1)"),
                           ("a: [\n", "(line 2)")):
             self.r.write("v.yaml", text)
             self.assertIn(why, self.blocked("parse"))

@@ -106,7 +106,8 @@ def tool_json(tool, cmd, cwd, data=None):
 def ruff_findings(cwd, path, data, ruff_args):
     if not is_utf8(data):  # Python allows other encodings (PEP 263), ruff reads only UTF-8
         try:
-            data = data.decode(tokenize.detect_encoding(io.BytesIO(data).readline)[0]).encode()
+            head = re.sub(rb"\A((?:[^\n]*\n)?[^\n]*?coding[:=][ \t]*[-\w.]+)[^\r\n]*", rb"\1", data)  # an accent after it is fine
+            data = data.decode(tokenize.detect_encoding(io.BytesIO(head).readline)[0]).encode()
         except (SyntaxError, LookupError, ValueError):
             pass  # Python refuses this file too: let ruff say so
     name = os.fsencode(path).decode("utf-8", "replace")  # ruff takes only UTF-8, and "=" keeps "-x.py" a value
@@ -135,6 +136,14 @@ def any_tag_loader():
             node.value = [(k, v) for k, v in node.value if k.tag != "tag:yaml.org,2002:merge" or not any(
                 n.tag.startswith("!") for n in [v, *(v.value if isinstance(v, yaml.SequenceNode) else [])])]
             super().flatten_mapping(node)
+
+        def construct_object(self, node, deep=False):
+            try:
+                return super().construct_object(node, deep)
+            except yaml.YAMLError:
+                raise
+            except (ValueError, KeyError, IndexError, AttributeError, OverflowError) as e:  # `2026-99-99`: no line in the message
+                raise yaml.MarkedYAMLError(problem=str(e), problem_mark=node.start_mark) from e
     AnyTag.add_multi_constructor("", lambda loader, suffix, node: None)  # "": also !!python/name:… and %TAG handles
     return AnyTag
 
@@ -161,6 +170,16 @@ def parse_problem(path, text):
             return redact(f"{e.problem} (line {mark.line + 1})")[:200]
         return redact(str(e)).splitlines()[0][:200]
     return None
+
+
+def bad_yaml_syntax(path, text):
+    """True for YAML that is not even well formed; False for YAML whose only fault is a value that does not load."""
+    try:
+        if yaml and path.endswith((".yaml", ".yml")):
+            list(yaml.compose_all(text.removeprefix("\ufeff"), Loader=yaml.SafeLoader))
+    except Exception:  # noqa: BLE001
+        return True
+    return False
 
 
 def unit_problems(path, text):
@@ -274,7 +293,7 @@ def check(cwd, staged=False, base=None):
         files = changed_files(cwd, diff_args)
     else:
         files = tracked_files(cwd)
-    problems, secret, other_encoding, read = [], set(), set(), set()
+    problems, secret, other_encoding, read, holds = [], set(), set(), set(), {}
     for path, old_path in files:
         new = blob(cwd, new_ref, path) if ratchet else read_file(cwd, path)
         if new is None:
@@ -312,7 +331,9 @@ def check(cwd, staged=False, base=None):
                 name = path.removesuffix(".py") if is_script else path
                 problems += [(name, ln, c, msg) for c, ln, msg in now if HARD.match(c)]
         p = parse_problem(path, text)
-        if p and (not ratchet or old is None or parse_problem(path, old.decode("utf-8", "replace")) is None):
+        was = old.decode("utf-8", "replace") if p and ratchet and old is not None else None
+        # an old value that does not load must not hide a syntax error that the change adds
+        if p and (was is None or parse_problem(path, was) is None or (bad_yaml_syntax(path, text) and not bad_yaml_syntax(path, was))):
             if SECRET.search(text):  # a parser may quote a piece of it, and names no line
                 p = "message not shown: this file holds a secret-shaped string"
             problems.append((path, 0, "parse", p))
@@ -323,7 +344,8 @@ def check(cwd, staged=False, base=None):
             grew = {m for m, k in collections.Counter(m for _, m in unit_now).items() if k > had[m]}
             problems += [(path, ln, "systemd", m) for ln, m in unit_now if m in grew]
         read.add(path)
-        secret |= {(path, n) for n, line in enumerate(text.split("\n"), 1) if SECRET.search(line)}
+        secret |= {(path, n) for end in ("\n", "\r\n?|\n")  # ruff counts a lone CR as a line end, git does not
+                   for n, line in enumerate(re.split(end, text), 1) if SECRET.search(line)}
         lines = added_lines(cwd, path, diff_args, old_path)
         if lines is None:
             lines = list(enumerate((ln.removesuffix("\r") for ln in text.split("\n")), 1))
@@ -349,7 +371,9 @@ def check(cwd, staged=False, base=None):
             if os.path.islink(f"{cwd}/{path}"):
                 continue
             if path not in read or path.endswith(".ipynb"):  # not tracked, too large; a notebook's rows count from its cell
-                if SECRET.search((read_file(cwd, path) or b"").decode("utf-8", "replace")):
+                if path not in holds:
+                    holds[path] = SECRET.search((read_file(cwd, path) or b"").decode("utf-8", "replace"))
+                if holds[path]:
                     secret.add((path, f["location"]["row"]))
             if HARD.match(code) and not (code == "E902" and path in other_encoding):  # checked above
                 problems.append((path, f["location"]["row"], code, f["message"]))
