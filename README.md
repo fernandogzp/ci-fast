@@ -27,7 +27,7 @@ between you and an unrelated fix.
   marker.
 - **Invisible characters**: bidi and zero-width characters that make code read differently from what it does.
 - **Secret-shaped strings**: private key headers and a short list of well-known token formats. The value is
-  never printed, and it is also removed from what ruff and the parsers say.
+  never printed: what ruff or a parser says about that line is not shown either.
 - **Files over 2 MB.**
 
 ## Three modes

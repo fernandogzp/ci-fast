@@ -96,11 +96,16 @@ def tool_json(tool, cmd, cwd, data=None):
             return json.loads(r.stdout), None
         except ValueError:
             pass
-    why = " ".join(redact(r.stderr.decode("utf-8", "replace")).split())[:200]
+    why = " ".join(redact(r.stderr.decode("utf-8", "replace")).split())
+    why = why if len(why) <= 240 else "... " + why[-236:]  # the reason stands at the end, after a long path
     return None, (tool, 0, why or f"exit {r.returncode}")
 
 
 def ruff_findings(cwd, path, data, ruff_args):
+    try:
+        data.decode()
+    except UnicodeDecodeError:  # Python allows other encodings (PEP 263), ruff reads only UTF-8
+        data = data.decode("latin-1").encode()
     name = os.fsencode(path).decode("utf-8", "replace")  # ruff takes only UTF-8, and "=" keeps "-x.py" a value
     found, failed = tool_json("ruff", ["ruff", "check", "--no-cache", "--output-format", "json", *ruff_args,
                                        f"--stdin-filename={name}", "-"], cwd, data)
@@ -119,6 +124,14 @@ def strip_jsonc(text):
     return re.sub(STRING + r"|,(?=\s*[}\]])", lambda m: m[1] or "", text)
 
 
+def any_tag_loader():
+    """YAML's safe loader that takes any custom tag (!Ref, !Sub): the rest must load, `v: {{ x }}` without quotes does not."""
+    class AnyTag(yaml.SafeLoader):
+        pass
+    AnyTag.add_multi_constructor("!", lambda loader, suffix, node: None)
+    return AnyTag
+
+
 def parse_problem(path, text):
     text = text.removeprefix("\ufeff")
     try:
@@ -134,7 +147,7 @@ def parse_problem(path, text):
         elif path.endswith(".toml") and tomllib:
             tomllib.loads(text)
         elif path.endswith((".yaml", ".yml")) and yaml:
-            list(yaml.compose_all(text, Loader=yaml.SafeLoader))  # syntax only: custom tags (!Ref) are fine
+            list(yaml.load_all(text, Loader=any_tag_loader()))
     except Exception as e:  # noqa: BLE001 — any parse error is the finding
         return redact(str(e)).splitlines()[0][:200]
     return None
@@ -182,11 +195,14 @@ def added_lines(cwd, path, diff_args, old_path=None):
 
 def changed_files(cwd, diff_args):
     """(path, the path to compare with or None) for every file the change touches."""
-    fields = iter(git_names("diff", *diff_args, "--name-status", "-M", "--diff-filter=ACMRT", "-z", cwd=cwd))
-    for status in fields:
-        path = next(fields)
+    fields = iter(git_names("diff", *diff_args, "--raw", "-M", "--diff-filter=ACMRT", "-z", cwd=cwd))
+    for raw in fields:  # ":<old mode> <new mode> <old id> <new id> <status>"
+        (_, mode, *_, status), path = raw.split(), next(fields)
         if status[0] in "RC":
             old, path = path, next(fields)
+        if mode == "120000":
+            continue  # a symlink holds a path, not Python or JSON
+        if status[0] in "RC":
             # a rename keeps its old debt, unless the new name is checked in another way
             yield path, old if os.path.splitext(old)[1] == os.path.splitext(path)[1] else None
         else:
@@ -298,7 +314,10 @@ def check(cwd, staged=False, base=None):
             if HARD.match(code):
                 problems.append((f["filename"].removeprefix(str(cwd_abs(cwd)) + "/"), f["location"]["row"], code,
                                  f["message"]))
-    return [(path, ln, code, redact(msg)) for path, ln, code, msg in problems]  # a linter may quote a token
+    # a linter may quote a token, or a piece of one: `sk-ant-…` without quotes is several names to Python
+    secret = {(path, ln) for path, ln, code, _ in problems if code == "secret"}
+    return [(path, ln, code, "message not shown: this line holds a secret-shaped string"
+             if (path, ln) in secret and code != "secret" else redact(msg)) for path, ln, code, msg in problems]
 
 
 def cwd_abs(cwd):

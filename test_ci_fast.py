@@ -158,7 +158,7 @@ class CiFast(unittest.TestCase):
         self.assertIn("missing_two", out)
         self.assertNotIn("missing_one", out)
 
-    def test_ruff_unparseable_output_reports_stderr_truncated_to_200_chars(self):
+    def test_ruff_unparseable_output_reports_the_end_of_a_long_stderr(self):
         import importlib.machinery
         import importlib.util
         loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
@@ -168,11 +168,11 @@ class CiFast(unittest.TestCase):
         with tempfile.TemporaryDirectory() as bin_dir:
             fake = Path(bin_dir) / "ruff"
             fake.write_text("#!/usr/bin/env python3\nimport sys\nsys.stdout.write('not json')\n"
-                            "sys.stderr.write('e' * 250)\nsys.exit(1)\n", encoding="utf-8")
+                            "sys.stderr.write('e' * 250 + ' the reason')\nsys.exit(1)\n", encoding="utf-8")
             fake.chmod(0o755)
             with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}):
                 result = module.ruff_findings(self.r.dir, "m.py", b"x = 1\n", [])
-        self.assertEqual(result, [("ruff", 0, "e" * 200)])
+        self.assertEqual(result, [("ruff", 0, "... " + "e" * 225 + " the reason")])
 
     @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not installed")
     def test_shell_syntax_error_blocks(self):
@@ -556,6 +556,15 @@ class CiFast(unittest.TestCase):
             self.assertNotIn(TOKEN, out)
             self.assertNotIn(TOKEN[:20], out)
 
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_a_token_with_dashes_is_not_printed_in_pieces(self):
+        for start in ("sk-" + "ant-api03-", "xox" + "b-"):
+            tail = "Zq9" * 12
+            self.r.write("m.py", f"X = {start}{tail}\n")
+            out = self.blocked("secret")
+            self.assertNotIn(tail, out)
+            self.assertIn("m.py:1: secret", out)
+
     # --- the repository's own ruff config ---
 
     @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
@@ -579,6 +588,41 @@ class CiFast(unittest.TestCase):
     def test_a_byte_order_mark_at_the_start_passes(self):
         self.r.write("data.json", chr(0xFEFF) + "{}\n")
         self.r.write("a.txt", chr(0xFEFF) + "hello\n")
+        self.passes()
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_python_in_another_encoding_is_checked_not_refused(self):
+        head = b"# -*- coding: latin-1 -*-\nx = \"caf\xe9\"\n"
+        with open(os.path.join(self.r.dir, "a.py"), "wb") as f:
+            f.write(head)
+        self.r.git("add", "a.py")
+        self.passes()
+        with open(os.path.join(self.r.dir, "a.py"), "wb") as f:
+            f.write(head + b"print(missing_one)\n")
+        self.r.git("add", "a.py")
+        self.assertIn("missing_one", self.blocked("F821"))
+
+    def test_a_link_in_place_of_a_file_is_not_read_as_code(self):
+        self.r.write("lib/x.py", "x = 1\n")
+        self.r.write("lib/c.json", "{}\n")
+        self.r.write("x.py", "x = 1\n")
+        self.r.write("c.json", "{}\n")
+        self.r.commit("files")
+        for name in ("x.py", "c.json"):
+            os.remove(os.path.join(self.r.dir, name))
+            os.symlink("lib/" + name, os.path.join(self.r.dir, name))
+        self.r.git("add", "-A")
+        self.passes()
+
+    def test_yaml_that_does_not_load_blocks(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        for text in ("version: {{ version }}\n", "a: 2026-99-99\n"):
+            self.r.write("v.yaml", text)
+            self.blocked("parse")
+        self.r.write("v.yaml", "a: !Sub '${x}'\nb: !GetAtt [a, b]\nc: !Ref\n  d: 1\n")
         self.passes()
 
     def test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks(self):
