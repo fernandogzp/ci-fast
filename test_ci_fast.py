@@ -635,6 +635,20 @@ class CiFast(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("TOML not checked", r.stderr)
+    def test_non_unit_path_is_ignored_by_the_checker(self):
+        self.r.write("notes.txt", "[Foo]\nOnFailure=x\n")
+        self.passes()
+
+    def test_x_dash_section_prefix_passes_the_checker(self):
+        self.r.write("job.service",
+                     "[Unit]\nDescription=job\n\n[X-Custom]\nFoo=1\n\n[Service]\nExecStart=/bin/true\n")
+        self.passes()
+
+    def test_unknown_section_in_a_unit_blocks(self):
+        self.r.write("job.service",
+                     "[Unit]\nDescription=job\n\n[Foo]\nExecStart=/bin/true\n")
+        out = self.blocked("systemd")
+        self.assertIn("unknown section [Foo] for a .service unit", out)
 
 
 if __name__ == "__main__":
