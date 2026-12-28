@@ -12,32 +12,44 @@ shellcheck errors · systemd unit sections and misplaced keys (OnFailure= in [Se
 merge-conflict markers · invisible bidi/zero-width characters (Trojan Source) · secret-shaped strings · files > 2 MB.
 Text in added lines only for the last four. Exit 1 when something blocks.
 
-As a pre-commit hook: see hooks/pre-commit. Needs git and Python 3.11+. ruff, shellcheck and PyYAML are optional:
-when one is missing, its check is skipped without a word.
+As a pre-commit hook: see hooks/pre-commit. Needs git and Python 3.9+ (TOML is checked from 3.11 on). ruff,
+shellcheck and PyYAML are optional: when one is missing, its check is skipped without a word. One that is installed
+and fails (a broken ruff config, say) blocks.
 """
 import argparse
 import collections
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import time
-import tomllib
+
+try:
+    import tomllib  # Python 3.11+
+except ImportError:  # TOML is not checked, and main() says so
+    tomllib = None
 
 try:
     import yaml
 except ImportError:  # parse check silently skipped
     yaml = None
 
-HARD = re.compile(r"^(E9|F63|F7|F82|PLE)")
+HARD = re.compile(r"^(E9|F63|F7|F82|PLE|SC\d|invalid-syntax)")  # what --all blocks
+FAILED = ("ruff", "shellcheck")  # "codes" of a tool that could not do its check: always block
 DEFAULT_RUFF = ["--select", "E9,F63,F7,F82"]
 RUFF_CONFIGS = ("ruff.toml", ".ruff.toml", "pyproject.toml")
+SHEBANG_PYTHON = re.compile(r"#!.*\bpython[0-9.]*(\s|$)")
+SHEBANG_SHELL = re.compile(r"#![ \t]*(\S*/)?(env[ \t]+(-S[ \t]+)?)?(ba)?sh(\s|$)")
+JSONC = re.compile(r"(^|/)((ts|js)config[^/]*\.json|devcontainer\.json|\.vscode/[^/]+\.json)$")  # comments allowed
+STRING = r'''("(?:\\.|[^"\\\n])*")'''
 MAX_BYTES = 2 * 1024 * 1024
 CONFLICT = re.compile(r"^(<{7}|>{7})( |$)|^={7}$")
 BIDI = re.compile(r"[\u202a-\u202e\u2066-\u2069\u200b\u2060\ufeff]")
 SECRET = re.compile(
-    r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|"
+    r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|-----BEGIN PGP PRIVATE KEY[ ]BLOCK-----|"  # [ ] so that this line is not one
+    r"AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36,}|"
     r"github_pat_[A-Za-z0-9_]{60,}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|"
     r"sk_live_[0-9A-Za-z]{20,}|\b[0-9]{8,10}:AA[0-9A-Za-z_-]{33}\b")  # last one: Telegram bot token
 UNIT_SECTIONS = {".service": "Service", ".timer": "Timer", ".path": "Path", ".socket": "Socket", ".mount": "Mount"}
@@ -51,10 +63,19 @@ def git(*a, cwd, check=True, binary=False):
     return r.stdout if binary else r.stdout.decode("utf-8", "replace")
 
 
+def git_names(*a, cwd):
+    """NUL-separated output of git, names decoded the way the OS takes them back (they need not be UTF-8)."""
+    return [os.fsdecode(n) for n in git(*a, cwd=cwd, binary=True).split(b"\0") if n]
+
+
+def redact(text):
+    return SECRET.sub("<secret>", text)
+
+
 def blob(cwd, ref, path):
     """Content of path at ref (':' = index); None if absent there."""
-    spec = f":{path}" if ref == ":" else f"{ref}:{path}"  # ":path" is the staged version
-    r = subprocess.run(["git", "show", spec], cwd=cwd, capture_output=True)
+    spec = f":0:{path}" if ref == ":" else f"{ref}:{path}"  # ":0:path" is the staged version, whatever the name
+    r = subprocess.run(["git", "cat-file", "blob", spec], cwd=cwd, capture_output=True)
     return r.stdout if r.returncode == 0 else None
 
 
@@ -66,28 +87,43 @@ def read_file(cwd, path):
         return None
 
 
+def tool_json(tool, cmd, cwd, data=None):
+    """(findings of a linter, None), or (None, the failure) when it could not do the check. Exit 0 and 1 are
+    "clean" and "found something"; anything else (a broken config, a crash) must not read as clean."""
+    r = subprocess.run(cmd, cwd=cwd, input=data, capture_output=True)
+    if r.returncode in (0, 1):
+        try:
+            return json.loads(r.stdout), None
+        except ValueError:
+            pass
+    why = " ".join(redact(r.stderr.decode("utf-8", "replace")).split())[:200]
+    return None, (tool, 0, why or f"exit {r.returncode}")
+
+
 def ruff_findings(cwd, path, data, ruff_args):
-    r = subprocess.run(["ruff", "check", "--no-cache", "--output-format", "json", *ruff_args,
-                        "--stdin-filename", path, "-"], cwd=cwd, input=data, capture_output=True)
-    try:
-        return [(f["code"] or "E999", f["location"]["row"], f["message"]) for f in json.loads(r.stdout or b"[]")]
-    except ValueError:
-        return [("ruff", 0, (r.stderr or b"").decode()[:200])]
+    name = os.fsencode(path).decode("utf-8", "replace")  # ruff takes only UTF-8, and "=" keeps "-x.py" a value
+    found, failed = tool_json("ruff", ["ruff", "check", "--no-cache", "--output-format", "json", *ruff_args,
+                                       f"--stdin-filename={name}", "-"], cwd, data)
+    return [failed] if failed else [(f["code"] or "E999", f["location"]["row"], f["message"]) for f in found]
 
 
 def shellcheck_findings(cwd, data):
-    r = subprocess.run(["shellcheck", "-S", "error", "-s", "bash", "-f", "json", "-"], cwd=cwd, input=data,
-                       capture_output=True)
-    try:
-        return [(f"SC{f['code']}", f["line"], f["message"]) for f in json.loads(r.stdout or b"[]")]
-    except ValueError:
-        return []
+    found, failed = tool_json("shellcheck", ["shellcheck", "-S", "error", "-s", "bash", "-f", "json", "-"], cwd,
+                              data)
+    return [failed] if failed else [(f"SC{f['code']}", f["line"], f["message"]) for f in found]
+
+
+def strip_jsonc(text):
+    """JSON with comments and trailing commas -> JSON, on the same lines."""
+    text = re.sub(STRING + r"|//[^\n]*|/\*(?s:.*?)\*/", lambda m: m[1] or " " + "\n" * m[0].count("\n"), text)
+    return re.sub(STRING + r"|,(?=\s*[}\]])", lambda m: m[1] or "", text)
 
 
 def parse_problem(path, text):
+    text = text.removeprefix("\ufeff")
     try:
         if path.endswith(".json"):
-            json.loads(text)
+            json.loads(strip_jsonc(text) if JSONC.search(path) else text)
         elif path.endswith(".jsonl"):
             for n, line in enumerate(text.splitlines(), 1):
                 if line.strip():
@@ -95,12 +131,12 @@ def parse_problem(path, text):
                         json.loads(line)
                     except ValueError as e:
                         return f"line {n}: {e}"
-        elif path.endswith(".toml"):
+        elif path.endswith(".toml") and tomllib:
             tomllib.loads(text)
         elif path.endswith((".yaml", ".yml")) and yaml:
-            list(yaml.safe_load_all(text))
+            list(yaml.compose_all(text, Loader=yaml.SafeLoader))  # syntax only: custom tags (!Ref) are fine
     except Exception as e:  # noqa: BLE001 — any parse error is the finding
-        return str(e).splitlines()[0][:200]
+        return redact(str(e)).splitlines()[0][:200]
     return None
 
 
@@ -123,24 +159,64 @@ def unit_problems(path, text):
     return out
 
 
-def added_lines(cwd, path, diff_args):
+def added_lines(cwd, path, diff_args, old_path=None):
     """(line number, text) of the lines the change adds; None = whole-file mode."""
     if diff_args is None:
         return None
-    diff = git("diff", *diff_args, "-U0", "--no-color", "--", path, cwd=cwd, check=False)
-    out, n = [], 0
-    for line in diff.splitlines():
+    # the user's git config must not change what is read: no external diff, no textconv, no binary guess
+    diff = git("--literal-pathspecs", "diff", *diff_args, "-U0", "--inter-hunk-context=0", "--no-color",
+               "--no-ext-diff", "--no-textconv", "--text", "-M", "--", *filter(None, {old_path, path}),
+               cwd=cwd, check=False)
+    out, n, hunk = [], 0, False
+    for line in diff.split("\n"):  # not splitlines(): U+2028 and friends do not end a line for git
         m = re.match(r"^@@ -\S+ \+(\d+)", line)
         if m:
-            n = int(m.group(1))
-        elif line.startswith("+") and not line.startswith("+++"):
-            out.append((n, line[1:]))
+            n, hunk = int(m.group(1)), True
+        elif line.startswith("diff --git "):
+            hunk = False  # the "+++" header follows; inside a hunk "+++" is an added line that starts with "++"
+        elif hunk and line.startswith("+"):
+            out.append((n, line[1:].removesuffix("\r")))
             n += 1
     return out
 
 
+def changed_files(cwd, diff_args):
+    """(path, the path to compare with or None) for every file the change touches."""
+    fields = iter(git_names("diff", *diff_args, "--name-status", "-M", "--diff-filter=ACMRT", "-z", cwd=cwd))
+    for status in fields:
+        path = next(fields)
+        if status[0] in "RC":
+            old, path = path, next(fields)
+            # a rename keeps its old debt, unless the new name is checked in another way
+            yield path, old if os.path.splitext(old)[1] == os.path.splitext(path)[1] else None
+        else:
+            yield path, None if status[0] in "AT" else path  # T: a symlink became a file, or the reverse
+
+
+def has_ruff_config(cwd, ref):
+    """A pyproject.toml counts only when it configures ruff: most of them do not."""
+    for name in RUFF_CONFIGS:
+        data = blob(cwd, ref, name)
+        if data is None:
+            continue
+        if name != "pyproject.toml":
+            return True
+        text = data.decode("utf-8", "replace")
+        if re.search(r"(?m)^\s*\[{0,2}\s*tool\s*\.\s*ruff\b", text):
+            return True
+        if tomllib:
+            try:
+                if "ruff" in tomllib.loads(text).get("tool", {}):
+                    return True
+            except (ValueError, TypeError):
+                return True  # unreadable: let ruff say so
+    return False
+
+
 def check(cwd, staged=False, base=None):
     """staged: index vs HEAD. base: HEAD vs merge-base(base, HEAD). Neither: every file, hard bugs only."""
+    # paths from git are relative to the top of the work tree, so run there, wherever we were called
+    cwd = git("rev-parse", "--show-toplevel", cwd=cwd, check=False).rstrip("\n") or cwd
     have_ruff, have_sc = shutil.which("ruff"), shutil.which("shellcheck")
     if base:
         old_ref = git("merge-base", base, "HEAD", cwd=cwd).strip()
@@ -150,39 +226,44 @@ def check(cwd, staged=False, base=None):
     else:
         old_ref, new_ref, diff_args = None, None, None
     ratchet = diff_args is not None
-    repo_cfg = any(blob(cwd, new_ref or "HEAD", c) is not None for c in RUFF_CONFIGS)
-    ruff_args = [] if repo_cfg else DEFAULT_RUFF
+    ruff_args = [] if has_ruff_config(cwd, new_ref or "HEAD") else DEFAULT_RUFF
     if ratchet:
-        names = git("diff", *diff_args, "--name-only", "--diff-filter=ACMR", "-z", cwd=cwd).split("\0")
+        files = changed_files(cwd, diff_args)
     else:
-        names = git("ls-files", "-z", cwd=cwd).split("\0")
+        files = ((path, None) for path in git_names("ls-files", "-z", cwd=cwd))
     problems = []
-    for path in filter(None, names):
+    for path, old_path in files:
         new = blob(cwd, new_ref, path) if ratchet else read_file(cwd, path)
         if new is None:
             continue
-        old = blob(cwd, old_ref, path) if ratchet else None
+        old = blob(cwd, old_ref, old_path) if ratchet and old_path else None
         if len(new) > MAX_BYTES and (old is None or len(old) <= MAX_BYTES):
             problems.append((path, 0, "size", f"{len(new) // 1024} KB file — keep large files out of git"))
             continue
         if b"\0" in new[:8000]:
             continue  # binary
         text = new.decode("utf-8", "replace")
-        is_shell = path.endswith(".sh") or text.startswith(("#!/bin/bash", "#!/usr/bin/env bash", "#!/bin/sh"))
+        is_shell = path.endswith(".sh") or SHEBANG_SHELL.match(text)
+        is_script = not path.endswith(".py") and SHEBANG_PYTHON.match(text)
         tools = []
-        if have_ruff and ratchet and (path.endswith(".py") or text.startswith("#!/usr/bin/env python")):
-            name = path if path.endswith(".py") else path + ".py"
+        # --all runs ruff on the whole tree below, which does not find scripts without ".py"
+        if have_ruff and (is_script or (ratchet and path.endswith(".py"))):
+            name = path + ".py" if is_script else path
             tools.append(lambda d, name=name: ruff_findings(cwd, name, d, ruff_args))
         if have_sc and is_shell:
             tools.append(lambda d: shellcheck_findings(cwd, d))
         for tool in tools:
             now = tool(new)
-            if ratchet:  # ratchet: block only (code, message) pairs that occur more often than in HEAD
+            failed = [f for f in now if f[0] in FAILED]
+            if failed:  # not compared with the old version, which would fail the same way
+                problems += [(path, ln, c, msg) for c, ln, msg in failed]
+            elif ratchet:  # ratchet: block only (code, message) pairs that occur more often than in HEAD
                 before = collections.Counter((c, m) for c, _, m in tool(old)) if old is not None else collections.Counter()
                 grew = {cm for cm, k in collections.Counter((c, m) for c, _, m in now).items() if k > before[cm]}
                 problems += [(path, ln, c, msg) for c, ln, msg in now if (c, msg) in grew]
             else:
-                problems += [(path, ln, c, msg) for c, ln, msg in now if HARD.match(c)]
+                name = path.removesuffix(".py") if is_script else path
+                problems += [(name, ln, c, msg) for c, ln, msg in now if HARD.match(c)]
         p = parse_problem(path, text)
         if p and (not ratchet or old is None or parse_problem(path, old.decode("utf-8", "replace")) is None):
             problems.append((path, 0, "parse", p))
@@ -192,26 +273,32 @@ def check(cwd, staged=False, base=None):
                 if ratchet and old is not None else collections.Counter()
             grew = {m for m, k in collections.Counter(m for _, m in unit_now).items() if k > had[m]}
             problems += [(path, ln, "systemd", m) for ln, m in unit_now if m in grew]
-        lines = added_lines(cwd, path, diff_args)
+        lines = added_lines(cwd, path, diff_args, old_path)
         if lines is None:
-            lines = list(enumerate(text.splitlines(), 1))
+            lines = list(enumerate((ln.removesuffix("\r") for ln in text.split("\n")), 1))
         fixture = path.startswith(("tests/", "test/")) or "/tests/" in path or "fixtures/" in path
+        # "=======" alone underlines a heading in Markdown and reStructuredText
+        heading = path.endswith((".md", ".markdown", ".rst")) and not re.search(r"(?m)^(<{7}|>{7})( |\r?$)", text)
         for ln, line in lines:
-            if CONFLICT.match(line):
+            if ln == 1:
+                line = line.removeprefix("\ufeff")  # a byte order mark is not a hidden character
+            if CONFLICT.match(line) and not heading:
                 problems.append((path, ln, "conflict", "merge-conflict marker"))
             if BIDI.search(line) and not fixture:
                 problems.append((path, ln, "bidi", "invisible bidi/zero-width character (write it as an escape)"))
             if SECRET.search(line) and (ratchet or not fixture):
                 problems.append((path, ln, "secret", "secret-shaped string (value not shown)"))
     if have_ruff and not ratchet:
-        r = subprocess.run(["ruff", "check", "--no-cache", "--output-format", "json", *ruff_args, "."], cwd=cwd,
-                           capture_output=True)
-        for f in json.loads(r.stdout or b"[]"):
+        found, failed = tool_json("ruff", ["ruff", "check", "--no-cache", "--output-format", "json", *ruff_args, "."],
+                                  cwd)
+        if failed:
+            problems.append((".", 0, failed[0], failed[2]))
+        for f in found or []:
             code = f["code"] or "E999"
             if HARD.match(code):
                 problems.append((f["filename"].removeprefix(str(cwd_abs(cwd)) + "/"), f["location"]["row"], code,
                                  f["message"]))
-    return problems
+    return [(path, ln, code, redact(msg)) for path, ln, code, msg in problems]  # a linter may quote a token
 
 
 def cwd_abs(cwd):
@@ -227,8 +314,16 @@ def main():
     g.add_argument("--base", metavar="REV")
     ap.add_argument("-C", dest="cwd", default=".")
     a = ap.parse_args()
+    sys.stdout.reconfigure(errors="backslashreplace")  # a file name need not be text
     t0 = time.monotonic()
-    problems = check(a.cwd, staged=a.staged, base=a.base)
+    try:
+        problems = check(a.cwd, staged=a.staged, base=a.base)
+        if not tomllib and any(n.endswith(".toml") for n in git_names("ls-files", "-z", cwd=a.cwd)):
+            print("ci-fast: TOML not checked (needs Python 3.11 or newer)", file=sys.stderr)
+    except (subprocess.CalledProcessError, OSError) as e:  # not a repository, an unknown REV, no git…
+        why = (getattr(e, "stderr", None) or b"").decode("utf-8", "replace").strip()
+        print(f"ci-fast: could not check: {why or e}", file=sys.stderr)
+        return 2
     for path, ln, code, msg in problems:
         print(f"{path}:{ln}: {code} {msg}")
     took = time.monotonic() - t0

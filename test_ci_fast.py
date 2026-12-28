@@ -5,15 +5,18 @@
 
 The ruff and shellcheck tests are skipped when that tool is not installed.
 """
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = str(Path(__file__).resolve().parent / "ci-fast")
 KEY = "AKIA" + "ABCDEFGHIJKLMNOP"          # shaped like a cloud access key; put together here so no scanner sees it
+TOKEN = "ghp_" + "a1B2" * 9               # the same for a GitHub token
 
 
 class Repo:
@@ -158,9 +161,6 @@ class CiFast(unittest.TestCase):
     def test_ruff_unparseable_output_reports_stderr_truncated_to_200_chars(self):
         import importlib.machinery
         import importlib.util
-        import os
-        from unittest import mock
-
         loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
         spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
         module = importlib.util.module_from_spec(spec)
@@ -242,7 +242,7 @@ class CiFast(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
     def test_staged_ruff_config_is_used_before_it_is_committed(self):
-        self.r.write("pyproject.toml", "[lint]\nselect = [\"F401\"]\n")
+        self.r.write("pyproject.toml", "[tool.ruff.lint]\nselect = [\"F401\"]\n")
         self.r.write("m.py", "import os\n")
         self.blocked("F401")
 
@@ -320,8 +320,6 @@ class CiFast(unittest.TestCase):
     def test_parse_error_message_keeps_at_most_200_chars(self):
         import importlib.machinery
         import importlib.util
-        from unittest import mock
-
         loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
         spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
         module = importlib.util.module_from_spec(spec)
@@ -338,6 +336,304 @@ class CiFast(unittest.TestCase):
         m = re.search(r"clean \(([0-9.]+)s\)", out)
         self.assertIsNotNone(m, out)
         self.assertLess(float(m.group(1)), 600)
+
+    def test_all_mode_ruff_problems_name_the_file_relative_to_the_repo(self):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
+        spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        self.r.write("m.py", "def f():\n    return missing_one\n")
+        self.r.commit("undefined name")
+        with tempfile.TemporaryDirectory() as bin_dir:
+            fake = Path(bin_dir) / "ruff"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json\n"
+                "import os\n"
+                "base = os.path.realpath(os.getcwd())\n"
+                "print(json.dumps([{'filename': os.path.join(base, 'm.py'),\n"
+                "                   'location': {'row': 2, 'column': 12},\n"
+                "                   'code': 'F821',\n"
+                "                   'message': 'Undefined name `missing_one'}]))\n",
+                encoding="utf-8")
+            fake.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}):
+                problems = module.check(self.r.dir)
+        hits = [p for p in problems if p[2] == "F821"]
+        self.assertTrue(hits, problems)
+        path, row = hits[0][0], hits[0][1]
+        self.assertEqual((path, row), ("m.py", 2))
+
+    def test_all_mode_ruff_output_names_the_file_relative_to_the_repo(self):
+        self.r.write("m.py", "def f():\n    return missing_one\n")
+        self.r.commit("undefined name")
+        with tempfile.TemporaryDirectory() as bin_dir:
+            fake = Path(bin_dir) / "ruff"
+            fake.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json\n"
+                "import os\n"
+                "base = os.path.realpath(os.getcwd())\n"
+                "print(json.dumps([{'filename': os.path.join(base, 'm.py'),\n"
+                "                   'location': {'row': 2, 'column': 12},\n"
+                "                   'code': 'F821',\n"
+                "                   'message': 'Undefined name `missing_one'}]))\n",
+                encoding="utf-8")
+            fake.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}):
+                rc, out = self.r.run("--all")
+        self.assertEqual(rc, 1, out)
+        hits = [line for line in out.splitlines() if "F821" in line]
+        self.assertTrue(hits, out)
+        for line in hits:
+            self.assertTrue(line.startswith("m.py:2: F821"), out)
+        self.assertNotIn(self.r.dir, out)
+
+    def test_unknown_base_revision_fails_instead_of_reporting_clean(self):
+        rc, out = self.r.run("--base", "no-such-rev")
+        self.assertNotEqual(rc, 0, out)
+        self.assertNotIn("ci-fast: clean", out)
+
+    def test_main_returns_zero_on_a_clean_run(self):
+        import importlib.machinery
+        import importlib.util
+        loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
+        spec = importlib.util.spec_from_loader("ci_fast_under_test", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        self.r.write("notes.txt", "nothing wrong here\n")
+        with mock.patch.object(sys, "argv", ["ci-fast", "--staged", "-C", self.r.dir]):
+            rc = module.main()
+        self.assertEqual(rc, 0)
+
+    # --- --all reports the hard bugs ---
+
+    @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not installed")
+    def test_all_mode_reports_a_shell_syntax_error(self):
+        self.r.write("run.sh", "#!/bin/bash\nif true; then\n  echo hi\n")
+        self.r.commit("broken shell")
+        rc, out = self.r.run("--all")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("run.sh:", out)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_all_mode_reports_a_python_syntax_error(self):
+        self.r.write("m.py", "def f(:\n")
+        self.r.commit("broken python")
+        rc, out = self.r.run("--all")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("m.py:1:", out)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_all_mode_checks_a_python_script_without_an_extension(self):
+        self.r.write("tool", "#!/usr/bin/env python3\ndef f(:\n")
+        self.r.commit("broken script")
+        rc, out = self.r.run("--all")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("tool:2:", out)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_a_script_that_names_python_by_path_is_checked(self):
+        self.r.write("tool", "#!/usr/bin/python3\nmissing_one\n")
+        self.blocked("F821")
+
+    # --- what is staged is what is read ---
+
+    def test_staged_secret_is_found_from_a_subdirectory(self):
+        self.r.write("sub/config.txt", f"key = {KEY}\n")
+        for args, cwd in ((["--staged"], f"{self.r.dir}/sub"), (["--staged", "-C", "sub"], self.r.dir)):
+            r = subprocess.run([sys.executable, SCRIPT, *args], cwd=cwd, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("sub/config.txt:1: secret", r.stdout)
+
+    def test_staged_secret_is_found_with_an_external_diff(self):
+        self.r.git("config", "diff.external", "true")
+        self.r.write("config.txt", f"key = {KEY}\n")
+        self.blocked("secret")
+
+    def test_staged_secret_is_found_with_a_textconv(self):
+        self.r.git("config", "diff.hide.textconv", "true")
+        self.r.write(".gitattributes", "*.txt diff=hide\n")
+        self.r.write("config.txt", f"key = {KEY}\n")
+        self.blocked("secret")
+
+    def test_secret_in_a_line_that_starts_with_two_plus_signs_blocks(self):
+        self.r.write("config.txt", f"++ key = {KEY}\n")
+        self.blocked("secret")
+
+    def test_secret_after_a_line_separator_character_blocks(self):
+        self.r.write("config.txt", "a" + chr(0x2028) + f"key = {KEY}\n")
+        out = self.blocked("secret")
+        self.assertIn("config.txt:1: secret", out)
+
+    def test_secret_in_a_file_that_replaces_a_symlink_blocks(self):
+        os.symlink("README.md", f"{self.r.dir}/link")
+        self.r.git("add", "link")
+        self.r.commit("a symlink")
+        os.remove(f"{self.r.dir}/link")
+        self.r.write("link", f"key = {KEY}\n")
+        self.blocked("secret")
+
+    def test_secret_in_a_file_with_pathspec_characters_in_its_name_blocks(self):
+        oid = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.r.dir, input=f"{KEY}\n",
+                             capture_output=True, text=True, check=True).stdout.strip()
+        for name in (":(x)", "1:x"):
+            self.r.git("update-index", "--add", "--cacheinfo", f"100644,{oid},{name}")
+        out = self.blocked("secret")
+        self.assertIn(":(x):1: secret", out)
+        self.assertIn("1:x:1: secret", out)
+
+    # --- private keys ---
+
+    def test_private_key_headers_block(self):
+        for n, kind in enumerate(("PGP PRIVATE KEY BLOCK", "ENCRYPTED PRIVATE KEY", "PRIVATE KEY",
+                                  "OPENSSH PRIVATE KEY")):
+            self.r.write(f"k{n}.txt", "-----BEGIN " + kind + "-----\n")
+        out = self.blocked("secret")
+        for n in range(4):
+            self.assertIn(f"k{n}.txt:1: secret", out)
+
+    def test_its_own_source_holds_no_secret_shaped_string(self):
+        for name in (SCRIPT, __file__):
+            self.r.write(Path(name).name, Path(name).read_text(encoding="utf-8"))
+        rc, out = self.r.run("--staged")
+        self.assertNotIn(" secret ", out)
+
+    # --- a check that could not run is not a clean check ---
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_a_broken_ruff_config_blocks(self):
+        for n, config in enumerate(("line-lenght = 3\n", '[lint]\nselect = ["NOPE"]\n')):
+            self.r.write("ruff.toml", config)
+            self.r.commit(f"broken config {n}")
+            self.r.write("m.py", f"X = missing_{n}\n")
+            for mode in ("--staged", "--all"):
+                rc, out = self.r.run(mode)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(" ruff ", out)
+
+    def test_a_shellcheck_that_fails_blocks(self):
+        self.r.write("run.sh", "echo a\n")
+        self.r.commit("a script")
+        self.r.write("run.sh", "echo b\n")
+        with tempfile.TemporaryDirectory() as bin_dir:
+            fake = Path(bin_dir) / "shellcheck"
+            fake.write_text("#!/bin/sh\necho 'cannot run' >&2\nexit 3\n", encoding="utf-8")
+            fake.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}):
+                for mode in ("--staged", "--all"):
+                    rc, out = self.r.run(mode)
+                    self.assertEqual(rc, 1, out)
+                    self.assertIn("cannot run", out)
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_a_file_whose_name_starts_with_a_dash_is_checked(self):
+        self.r.write("README.md", "x\n")
+        Path(self.r.dir, "-x.py").write_text("X = 1\n", encoding="utf-8")
+        self.r.git("add", "--", "-x.py")
+        self.r.commit("a dash name")
+        Path(self.r.dir, "-x.py").write_text("X = missing_one\n", encoding="utf-8")
+        self.r.git("add", "--", "-x.py")
+        self.blocked("F821")
+
+    def test_a_file_whose_name_is_not_utf8_is_checked(self):
+        oid = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=self.r.dir, input=f"{KEY}\n",
+                             capture_output=True, text=True, check=True).stdout.strip()
+        subprocess.run(["git", "update-index", "--add", "--cacheinfo", b"100644," + oid.encode() + b",caf\xe9.txt"],
+                       cwd=self.r.dir, check=True)
+        out = self.blocked("secret")
+        self.assertIn("caf", out)
+
+    # --- no token in the output ---
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_a_ruff_message_does_not_print_a_token(self):
+        self.r.write("m.py", f"X = {TOKEN}\n")
+        for mode in ("--staged", "--all"):
+            out = self.blocked("F821", mode)
+            self.assertNotIn(TOKEN, out)
+            self.assertNotIn(TOKEN[:20], out)
+
+    # --- the repository's own ruff config ---
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_a_pyproject_without_a_ruff_table_does_not_widen_the_rules(self):
+        self.r.write("pyproject.toml", '[project]\nname = "a"\nversion = "1"\n')
+        self.r.write("m.py", "import os\n")
+        self.passes()
+
+    # --- no false blocks ---
+
+    def test_a_markdown_heading_is_not_a_conflict_marker(self):
+        self.r.write("doc.md", "Title\n=======\n")
+        self.r.write("doc.rst", "Title\n=======\n")
+        self.passes()
+
+    def test_a_real_conflict_in_markdown_blocks(self):
+        self.r.write("doc.md", "<<<<<<< HEAD\nmine\n=======\ntheirs\n>>>>>>> other\n")
+        out = self.blocked("conflict")
+        self.assertIn("doc.md:3: conflict", out)
+
+    def test_a_byte_order_mark_at_the_start_passes(self):
+        self.r.write("data.json", chr(0xFEFF) + "{}\n")
+        self.r.write("a.txt", chr(0xFEFF) + "hello\n")
+        self.passes()
+
+    def test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks(self):
+        try:
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("PyYAML is not installed")
+        self.r.write("t.yaml", "a: !Ref thing\n")
+        self.passes()
+        self.r.write("bad.yaml", "a: [\n")
+        self.blocked("parse")
+
+    def test_tsconfig_may_have_comments_and_other_json_may_not(self):
+        self.r.write("tsconfig.json", '{\n  // paths\n  "paths": {"@/*": ["./*"]},\n  /* more */\n  "a": "//",\n}\n')
+        self.passes()
+        self.r.write("data.json", '{ // no\n}\n')
+        self.r.write("tsconfig.base.json", '{"a" 1}\n')
+        out = self.blocked("parse")
+        self.assertIn("data.json:0: parse", out)
+        self.assertIn("tsconfig.base.json:0: parse", out)
+
+    def test_moving_a_file_with_old_debt_passes(self):
+        self.r.write("data.json", '{"a": 1,}\n')
+        self.r.write("config.txt", f"key = {KEY}\nb\nc\nd\n")
+        self.r.commit("old debt")
+        self.r.git("mv", "data.json", "moved.json")
+        self.r.git("mv", "config.txt", "moved.txt")
+        self.passes()
+        self.r.write("moved.txt", f"key = {KEY}\nb\nc\nd\nkey = {KEY}\n")
+        out = self.blocked("secret")
+        self.assertIn("moved.txt:5: secret", out)
+        self.assertNotIn("moved.txt:1:", out)
+
+    def test_renaming_a_file_into_a_checked_type_checks_all_of_it(self):
+        self.r.write("data.txt", '{"a": 1,}\n')
+        self.r.commit("not json yet")
+        self.r.git("mv", "data.txt", "data.json")
+        self.blocked("parse")
+
+    # --- it says why it cannot run ---
+
+    def test_an_unknown_base_says_so_without_a_traceback(self):
+        rc, out = self.r.run("--base", "no-such-rev")
+        self.assertEqual(rc, 2, out)
+        self.assertNotIn("Traceback", out)
+        self.assertIn("no-such-rev", out)
+
+    def test_without_tomllib_it_still_runs_and_says_toml_was_not_checked(self):
+        code = ("import runpy, sys; sys.modules['tomllib'] = None; sys.argv = sys.argv[1:]; "
+                "runpy.run_path(sys.argv[0], run_name='__main__')")
+        self.r.write("conf.toml", "a = \n")
+        r = subprocess.run([sys.executable, "-c", code, SCRIPT, "--staged", "-C", self.r.dir],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("TOML not checked", r.stderr)
 
 
 if __name__ == "__main__":
