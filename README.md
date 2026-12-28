@@ -127,6 +127,7 @@ test_a_ruff_message_does_not_print_a_token (__main__.CiFast.test_a_ruff_message_
 test_a_script_that_names_python_by_path_is_checked (__main__.CiFast.test_a_script_that_names_python_by_path_is_checked) ... ok
 test_a_shellcheck_that_fails_blocks (__main__.CiFast.test_a_shellcheck_that_fails_blocks) ... ok
 test_a_token_with_dashes_is_not_printed_in_pieces (__main__.CiFast.test_a_token_with_dashes_is_not_printed_in_pieces) ... ok
+test_a_yaml_value_that_does_not_load_names_its_line (__main__.CiFast.test_a_yaml_value_that_does_not_load_names_its_line) ... ok
 test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising (__main__.CiFast.test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising) ... ok
 test_added_secret_blocks_and_is_not_printed (__main__.CiFast.test_added_secret_blocks_and_is_not_printed) ... ok
 test_all_leaves_out_what_the_ruff_config_excludes_in_any_encoding (__main__.CiFast.test_all_leaves_out_what_the_ruff_config_excludes_in_any_encoding) ... ok
@@ -140,6 +141,8 @@ test_all_mode_reports_a_shell_syntax_error (__main__.CiFast.test_all_mode_report
 test_all_mode_reports_ruff_problems (__main__.CiFast.test_all_mode_reports_ruff_problems) ... ok
 test_all_mode_ruff_output_names_the_file_relative_to_the_repo (__main__.CiFast.test_all_mode_ruff_output_names_the_file_relative_to_the_repo) ... ok
 test_all_mode_ruff_problems_name_the_file_relative_to_the_repo (__main__.CiFast.test_all_mode_ruff_problems_name_the_file_relative_to_the_repo) ... ok
+test_an_accent_after_the_coding_declaration_is_fine (__main__.CiFast.test_an_accent_after_the_coding_declaration_is_fine) ... ok
+test_an_old_yaml_value_that_does_not_load_does_not_hide_new_broken_syntax (__main__.CiFast.test_an_old_yaml_value_that_does_not_load_does_not_hide_new_broken_syntax) ... ok
 test_an_unknown_base_says_so_without_a_traceback (__main__.CiFast.test_an_unknown_base_says_so_without_a_traceback) ... ok
 test_base_mode_judges_the_whole_branch (__main__.CiFast.test_base_mode_judges_the_whole_branch) ... ok
 test_broken_json_blocks (__main__.CiFast.test_broken_json_blocks) ... ok
@@ -159,12 +162,13 @@ test_jsonl_parse_error_reports_the_bad_line_number (__main__.CiFast.test_jsonl_p
 test_large_file_blocks (__main__.CiFast.test_large_file_blocks) ... ok
 test_large_file_reports_line_zero (__main__.CiFast.test_large_file_reports_line_zero) ... ok
 test_large_file_size_message_uses_kb_from_the_limit (__main__.CiFast.test_large_file_size_message_uses_kb_from_the_limit) ... ok
-test_main_returns_zero_on_a_clean_run (__main__.CiFast.test_main_returns_zero_on_a_clean_run) ... ci-fast: clean (0.1s)
+test_main_returns_zero_on_a_clean_run (__main__.CiFast.test_main_returns_zero_on_a_clean_run) ... ci-fast: clean (0.0s)
 ok
 test_mode_argument_is_required (__main__.CiFast.test_mode_argument_is_required) ... ok
 test_moving_a_file_with_old_debt_passes (__main__.CiFast.test_moving_a_file_with_old_debt_passes) ... ok
 test_no_piece_of_a_token_from_a_notebook_or_an_untracked_file (__main__.CiFast.test_no_piece_of_a_token_from_a_notebook_or_an_untracked_file) ... ok
 test_no_piece_of_a_token_is_printed_where_the_token_itself_is_not_reported (__main__.CiFast.test_no_piece_of_a_token_is_printed_where_the_token_itself_is_not_reported) ... ok
+test_no_piece_of_a_token_where_a_lone_carriage_return_ends_a_line (__main__.CiFast.test_no_piece_of_a_token_where_a_lone_carriage_return_ends_a_line) ... ok
 test_non_unit_path_is_ignored_by_the_checker (__main__.CiFast.test_non_unit_path_is_ignored_by_the_checker) ... ok
 test_nul_after_the_binary_prefix_is_not_skipped (__main__.CiFast.test_nul_after_the_binary_prefix_is_not_skipped) ... ok
 test_parse_error_message_keeps_at_most_200_chars (__main__.CiFast.test_parse_error_message_keeps_at_most_200_chars) ... ok
@@ -201,7 +205,7 @@ test_yaml_that_does_not_load_blocks (__main__.CiFast.test_yaml_that_does_not_loa
 test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks (__main__.CiFast.test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks) ... ok
 
 ----------------------------------------------------------------------
-Ran 86 tests in 34.731s
+Ran 90 tests in 24.069s
 
 OK
 ```
