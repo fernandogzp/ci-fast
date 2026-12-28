@@ -116,6 +116,7 @@ test_a_broken_ruff_config_blocks (__main__.CiFast.test_a_broken_ruff_config_bloc
 test_a_byte_order_mark_at_the_start_passes (__main__.CiFast.test_a_byte_order_mark_at_the_start_passes) ... ok
 test_a_file_whose_name_is_not_utf8_is_checked (__main__.CiFast.test_a_file_whose_name_is_not_utf8_is_checked) ... ok
 test_a_file_whose_name_starts_with_a_dash_is_checked (__main__.CiFast.test_a_file_whose_name_starts_with_a_dash_is_checked) ... ok
+test_a_link_in_place_of_a_file_is_not_read_as_code (__main__.CiFast.test_a_link_in_place_of_a_file_is_not_read_as_code) ... ok
 test_a_markdown_heading_is_not_a_conflict_marker (__main__.CiFast.test_a_markdown_heading_is_not_a_conflict_marker) ... ok
 test_a_pyproject_without_a_ruff_table_does_not_widen_the_rules (__main__.CiFast.test_a_pyproject_without_a_ruff_table_does_not_widen_the_rules) ... ok
 test_a_real_conflict_in_markdown_blocks (__main__.CiFast.test_a_real_conflict_in_markdown_blocks) ... ok
@@ -123,6 +124,7 @@ test_a_removed_line_is_not_flagged_as_an_added_line (__main__.CiFast.test_a_remo
 test_a_ruff_message_does_not_print_a_token (__main__.CiFast.test_a_ruff_message_does_not_print_a_token) ... ok
 test_a_script_that_names_python_by_path_is_checked (__main__.CiFast.test_a_script_that_names_python_by_path_is_checked) ... ok
 test_a_shellcheck_that_fails_blocks (__main__.CiFast.test_a_shellcheck_that_fails_blocks) ... ok
+test_a_token_with_dashes_is_not_printed_in_pieces (__main__.CiFast.test_a_token_with_dashes_is_not_printed_in_pieces) ... ok
 test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising (__main__.CiFast.test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising) ... ok
 test_added_secret_blocks_and_is_not_printed (__main__.CiFast.test_added_secret_blocks_and_is_not_printed) ... ok
 test_all_mode_blocks_secret_in_non_fixture_file (__main__.CiFast.test_all_mode_blocks_secret_in_non_fixture_file) ... ok
@@ -154,7 +156,7 @@ test_jsonl_parse_error_reports_the_bad_line_number (__main__.CiFast.test_jsonl_p
 test_large_file_blocks (__main__.CiFast.test_large_file_blocks) ... ok
 test_large_file_reports_line_zero (__main__.CiFast.test_large_file_reports_line_zero) ... ok
 test_large_file_size_message_uses_kb_from_the_limit (__main__.CiFast.test_large_file_size_message_uses_kb_from_the_limit) ... ok
-test_main_returns_zero_on_a_clean_run (__main__.CiFast.test_main_returns_zero_on_a_clean_run) ... ci-fast: clean (0.3s)
+test_main_returns_zero_on_a_clean_run (__main__.CiFast.test_main_returns_zero_on_a_clean_run) ... ci-fast: clean (0.0s)
 ok
 test_mode_argument_is_required (__main__.CiFast.test_mode_argument_is_required) ... ok
 test_moving_a_file_with_old_debt_passes (__main__.CiFast.test_moving_a_file_with_old_debt_passes) ... ok
@@ -163,10 +165,11 @@ test_nul_after_the_binary_prefix_is_not_skipped (__main__.CiFast.test_nul_after_
 test_parse_error_message_keeps_at_most_200_chars (__main__.CiFast.test_parse_error_message_keeps_at_most_200_chars) ... ok
 test_parse_problem_jsonl_returns_the_line_prefixed_error (__main__.CiFast.test_parse_problem_jsonl_returns_the_line_prefixed_error) ... ok
 test_private_key_headers_block (__main__.CiFast.test_private_key_headers_block) ... ok
+test_python_in_another_encoding_is_checked_not_refused (__main__.CiFast.test_python_in_another_encoding_is_checked_not_refused) ... ok
 test_renaming_a_file_into_a_checked_type_checks_all_of_it (__main__.CiFast.test_renaming_a_file_into_a_checked_type_checks_all_of_it) ... ok
 test_repo_ruff_config_is_used_when_present (__main__.CiFast.test_repo_ruff_config_is_used_when_present) ... ok
 test_ruff_blocks_only_what_the_change_adds (__main__.CiFast.test_ruff_blocks_only_what_the_change_adds) ... ok
-test_ruff_unparseable_output_reports_stderr_truncated_to_200_chars (__main__.CiFast.test_ruff_unparseable_output_reports_stderr_truncated_to_200_chars) ... ok
+test_ruff_unparseable_output_reports_the_end_of_a_long_stderr (__main__.CiFast.test_ruff_unparseable_output_reports_the_end_of_a_long_stderr) ... ok
 test_secret_after_a_line_separator_character_blocks (__main__.CiFast.test_secret_after_a_line_separator_character_blocks) ... ok
 test_secret_already_committed_does_not_block_a_later_change (__main__.CiFast.test_secret_already_committed_does_not_block_a_later_change) ... ok
 test_secret_in_a_file_that_replaces_a_symlink_blocks (__main__.CiFast.test_secret_in_a_file_that_replaces_a_symlink_blocks) ... ok
@@ -184,18 +187,16 @@ test_systemd_line_with_unclosed_section_bracket_is_ignored (__main__.CiFast.test
 test_systemd_reports_the_real_line_number (__main__.CiFast.test_systemd_reports_the_real_line_number) ... ok
 test_the_time_it_reports_is_the_time_it_took (__main__.CiFast.test_the_time_it_reports_is_the_time_it_took) ... ok
 test_tsconfig_may_have_comments_and_other_json_may_not (__main__.CiFast.test_tsconfig_may_have_comments_and_other_json_may_not) ... ok
-test_unit_problems_returns_an_empty_list_for_a_path_that_is_not_a_unit (__main__.CiFast.test_unit_problems_returns_an_empty_list_for_a_path_that_is_not_a_unit) ... ok
 test_unknown_base_revision_fails_instead_of_reporting_clean (__main__.CiFast.test_unknown_base_revision_fails_instead_of_reporting_clean) ... ok
 test_unknown_section_in_a_unit_blocks (__main__.CiFast.test_unknown_section_in_a_unit_blocks) ... ok
-test_unknown_section_is_reported_for_a_unit (__main__.CiFast.test_unknown_section_is_reported_for_a_unit) ... ok
 test_valid_systemd_unit_has_no_problems (__main__.CiFast.test_valid_systemd_unit_has_no_problems) ... ok
 test_without_tomllib_it_still_runs_and_says_toml_was_not_checked (__main__.CiFast.test_without_tomllib_it_still_runs_and_says_toml_was_not_checked) ... ok
-test_x_dash_section_prefix_is_allowed_in_a_unit (__main__.CiFast.test_x_dash_section_prefix_is_allowed_in_a_unit) ... ok
 test_x_dash_section_prefix_passes_the_checker (__main__.CiFast.test_x_dash_section_prefix_passes_the_checker) ... ok
+test_yaml_that_does_not_load_blocks (__main__.CiFast.test_yaml_that_does_not_load_blocks) ... ok
 test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks (__main__.CiFast.test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks) ... ok
 
 ----------------------------------------------------------------------
-Ran 80 tests in 508.085s
+Ran 81 tests in 56.897s
 
 OK
 ```
