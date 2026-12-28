@@ -650,6 +650,5 @@ class CiFast(unittest.TestCase):
         out = self.blocked("systemd")
         self.assertIn("unknown section [Foo] for a .service unit", out)
 
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)
