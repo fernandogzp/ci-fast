@@ -129,6 +129,7 @@ test_a_shellcheck_that_fails_blocks (__main__.CiFast.test_a_shellcheck_that_fail
 test_a_token_with_dashes_is_not_printed_in_pieces (__main__.CiFast.test_a_token_with_dashes_is_not_printed_in_pieces) ... ok
 test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising (__main__.CiFast.test_added_lines_with_a_bad_rev_range_returns_empty_instead_of_raising) ... ok
 test_added_secret_blocks_and_is_not_printed (__main__.CiFast.test_added_secret_blocks_and_is_not_printed) ... ok
+test_all_leaves_out_what_the_ruff_config_excludes_in_any_encoding (__main__.CiFast.test_all_leaves_out_what_the_ruff_config_excludes_in_any_encoding) ... ok
 test_all_mode_blocks_secret_in_non_fixture_file (__main__.CiFast.test_all_mode_blocks_secret_in_non_fixture_file) ... ok
 test_all_mode_checks_a_python_script_without_an_extension (__main__.CiFast.test_all_mode_checks_a_python_script_without_an_extension) ... ok
 test_all_mode_ignores_secret_in_fixture_file (__main__.CiFast.test_all_mode_ignores_secret_in_fixture_file) ... ok
@@ -158,10 +159,11 @@ test_jsonl_parse_error_reports_the_bad_line_number (__main__.CiFast.test_jsonl_p
 test_large_file_blocks (__main__.CiFast.test_large_file_blocks) ... ok
 test_large_file_reports_line_zero (__main__.CiFast.test_large_file_reports_line_zero) ... ok
 test_large_file_size_message_uses_kb_from_the_limit (__main__.CiFast.test_large_file_size_message_uses_kb_from_the_limit) ... ok
-test_main_returns_zero_on_a_clean_run (__main__.CiFast.test_main_returns_zero_on_a_clean_run) ... ci-fast: clean (0.0s)
+test_main_returns_zero_on_a_clean_run (__main__.CiFast.test_main_returns_zero_on_a_clean_run) ... ci-fast: clean (0.1s)
 ok
 test_mode_argument_is_required (__main__.CiFast.test_mode_argument_is_required) ... ok
 test_moving_a_file_with_old_debt_passes (__main__.CiFast.test_moving_a_file_with_old_debt_passes) ... ok
+test_no_piece_of_a_token_from_a_notebook_or_an_untracked_file (__main__.CiFast.test_no_piece_of_a_token_from_a_notebook_or_an_untracked_file) ... ok
 test_no_piece_of_a_token_is_printed_where_the_token_itself_is_not_reported (__main__.CiFast.test_no_piece_of_a_token_is_printed_where_the_token_itself_is_not_reported) ... ok
 test_non_unit_path_is_ignored_by_the_checker (__main__.CiFast.test_non_unit_path_is_ignored_by_the_checker) ... ok
 test_nul_after_the_binary_prefix_is_not_skipped (__main__.CiFast.test_nul_after_the_binary_prefix_is_not_skipped) ... ok
@@ -172,7 +174,7 @@ test_python_in_another_encoding_is_checked_not_refused (__main__.CiFast.test_pyt
 test_renaming_a_file_into_a_checked_type_checks_all_of_it (__main__.CiFast.test_renaming_a_file_into_a_checked_type_checks_all_of_it) ... ok
 test_repo_ruff_config_is_used_when_present (__main__.CiFast.test_repo_ruff_config_is_used_when_present) ... ok
 test_ruff_blocks_only_what_the_change_adds (__main__.CiFast.test_ruff_blocks_only_what_the_change_adds) ... ok
-test_ruff_unparseable_output_reports_the_end_of_a_long_stderr (__main__.CiFast.test_ruff_unparseable_output_reports_the_end_of_a_long_stderr) ... ok
+test_ruff_unparseable_output_reports_both_ends_of_a_long_stderr (__main__.CiFast.test_ruff_unparseable_output_reports_both_ends_of_a_long_stderr) ... ok
 test_secret_after_a_line_separator_character_blocks (__main__.CiFast.test_secret_after_a_line_separator_character_blocks) ... ok
 test_secret_already_committed_does_not_block_a_later_change (__main__.CiFast.test_secret_already_committed_does_not_block_a_later_change) ... ok
 test_secret_in_a_file_that_replaces_a_symlink_blocks (__main__.CiFast.test_secret_in_a_file_that_replaces_a_symlink_blocks) ... ok
@@ -199,7 +201,7 @@ test_yaml_that_does_not_load_blocks (__main__.CiFast.test_yaml_that_does_not_loa
 test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks (__main__.CiFast.test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks) ... ok
 
 ----------------------------------------------------------------------
-Ran 84 tests in 29.413s
+Ran 86 tests in 34.731s
 
 OK
 ```
