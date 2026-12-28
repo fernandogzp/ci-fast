@@ -114,10 +114,12 @@ This is its real output:
 ```
 test_a_broken_ruff_config_blocks (__main__.CiFast.test_a_broken_ruff_config_blocks) ... ok
 test_a_byte_order_mark_at_the_start_passes (__main__.CiFast.test_a_byte_order_mark_at_the_start_passes) ... ok
+test_a_declared_encoding_is_used_and_a_missing_or_wrong_one_blocks (__main__.CiFast.test_a_declared_encoding_is_used_and_a_missing_or_wrong_one_blocks) ... ok
 test_a_file_whose_name_is_not_utf8_is_checked (__main__.CiFast.test_a_file_whose_name_is_not_utf8_is_checked) ... ok
 test_a_file_whose_name_starts_with_a_dash_is_checked (__main__.CiFast.test_a_file_whose_name_starts_with_a_dash_is_checked) ... ok
 test_a_link_in_place_of_a_file_is_not_read_as_code (__main__.CiFast.test_a_link_in_place_of_a_file_is_not_read_as_code) ... ok
 test_a_markdown_heading_is_not_a_conflict_marker (__main__.CiFast.test_a_markdown_heading_is_not_a_conflict_marker) ... ok
+test_a_parser_says_nothing_about_a_file_with_a_token (__main__.CiFast.test_a_parser_says_nothing_about_a_file_with_a_token) ... ok
 test_a_pyproject_without_a_ruff_table_does_not_widen_the_rules (__main__.CiFast.test_a_pyproject_without_a_ruff_table_does_not_widen_the_rules) ... ok
 test_a_real_conflict_in_markdown_blocks (__main__.CiFast.test_a_real_conflict_in_markdown_blocks) ... ok
 test_a_removed_line_is_not_flagged_as_an_added_line (__main__.CiFast.test_a_removed_line_is_not_flagged_as_an_added_line) ... ok
@@ -160,6 +162,7 @@ test_main_returns_zero_on_a_clean_run (__main__.CiFast.test_main_returns_zero_on
 ok
 test_mode_argument_is_required (__main__.CiFast.test_mode_argument_is_required) ... ok
 test_moving_a_file_with_old_debt_passes (__main__.CiFast.test_moving_a_file_with_old_debt_passes) ... ok
+test_no_piece_of_a_token_is_printed_where_the_token_itself_is_not_reported (__main__.CiFast.test_no_piece_of_a_token_is_printed_where_the_token_itself_is_not_reported) ... ok
 test_non_unit_path_is_ignored_by_the_checker (__main__.CiFast.test_non_unit_path_is_ignored_by_the_checker) ... ok
 test_nul_after_the_binary_prefix_is_not_skipped (__main__.CiFast.test_nul_after_the_binary_prefix_is_not_skipped) ... ok
 test_parse_error_message_keeps_at_most_200_chars (__main__.CiFast.test_parse_error_message_keeps_at_most_200_chars) ... ok
@@ -196,7 +199,7 @@ test_yaml_that_does_not_load_blocks (__main__.CiFast.test_yaml_that_does_not_loa
 test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks (__main__.CiFast.test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks) ... ok
 
 ----------------------------------------------------------------------
-Ran 81 tests in 56.897s
+Ran 84 tests in 29.413s
 
 OK
 ```
