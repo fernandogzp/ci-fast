@@ -204,8 +204,8 @@ Ran 84 tests in 29.413s
 OK
 ```
 
-To see that the tests can fail, I ran 79 of them against the script as it was before the last round of fixes:
-25 went red.
+To see that the tests can fail, I ran the same 86 against the script as it was before this round of fixes
+(commit `05a2396`): 35 went red.
 
 ## Limits
 

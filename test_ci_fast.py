@@ -5,6 +5,7 @@
 
 The ruff and shellcheck tests are skipped when that tool is not installed.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -158,7 +159,7 @@ class CiFast(unittest.TestCase):
         self.assertIn("missing_two", out)
         self.assertNotIn("missing_one", out)
 
-    def test_ruff_unparseable_output_reports_the_end_of_a_long_stderr(self):
+    def test_ruff_unparseable_output_reports_both_ends_of_a_long_stderr(self):
         import importlib.machinery
         import importlib.util
         loader = importlib.machinery.SourceFileLoader("ci_fast_under_test", SCRIPT)
@@ -168,11 +169,13 @@ class CiFast(unittest.TestCase):
         with tempfile.TemporaryDirectory() as bin_dir:
             fake = Path(bin_dir) / "ruff"
             fake.write_text("#!/usr/bin/env python3\nimport sys\nsys.stdout.write('not json')\n"
-                            "sys.stderr.write('e' * 250 + ' the reason')\nsys.exit(1)\n", encoding="utf-8")
+                            "sys.stderr.write('ruff failed: selct ' + 'e' * 600 + ' the reason')\nsys.exit(1)\n", encoding="utf-8")
             fake.chmod(0o755)
             with mock.patch.dict(os.environ, {"PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}):
                 result = module.ruff_findings(self.r.dir, "m.py", b"x = 1\n", [])
-        self.assertEqual(result, [("ruff", 0, "... " + "e" * 225 + " the reason")])
+        (tool, line, why), = result
+        self.assertEqual((tool, line, len(why)), ("ruff", 0, 400))
+        self.assertTrue(why.startswith("ruff failed: selct eee") and why.endswith("eee the reason"), why)
 
     @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck is not installed")
     def test_shell_syntax_error_blocks(self):
@@ -634,6 +637,31 @@ class CiFast(unittest.TestCase):
         self.r.write("t.py", line + "y = 1\n" + line)
         self.assertNotIn(tail, self.blocked("secret"))
 
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_no_piece_of_a_token_from_a_notebook_or_an_untracked_file(self):
+        tail = "Zq9" * 12
+        cells = [{"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": [line]}
+                 for line in ("x = 1", f"X = sk-ant-{'api03'}-{tail}")]
+        self.r.write("n.ipynb", json.dumps({"cells": cells, "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}, indent=1))
+        out = self.blocked("F821", "--all")
+        self.assertNotIn(tail, out)
+        self.assertIn("message not shown", out)
+        self.r.git("rm", "-q", "--cached", "n.ipynb")
+        os.remove(os.path.join(self.r.dir, "n.ipynb"))
+        with open(os.path.join(self.r.dir, "scratch.py"), "w", encoding="utf-8") as f:
+            f.write(f"X = sk-ant-{'api03'}-{tail}\n")
+        self.assertNotIn(tail, self.blocked("F821", "--all"))
+
+    @unittest.skipUnless(shutil.which("ruff"), "ruff is not installed")
+    def test_all_leaves_out_what_the_ruff_config_excludes_in_any_encoding(self):
+        self.r.write("ruff.toml", 'extend-exclude = ["vendor"]\n')
+        os.makedirs(os.path.join(self.r.dir, "vendor"))
+        self.raw("vendor/old.py", b"# coding: latin-1\nx = 'caf\xe9'\nprint 'hi'\n")
+        self.raw("vendor/older.py", b"x = 'caf\xe9'\n")
+        self.passes("--all")
+        self.raw("mine.py", b"# coding: latin-1\nx = 'caf\xe9'\nprint 'hi'\n")
+        self.assertIn("mine.py:3:", self.blocked("invalid-syntax", "--all"))
+
     def test_a_parser_says_nothing_about_a_file_with_a_token(self):
         self.r.write("c.json", '{"a": ' + TOKEN + "}\n")
         for mode in ("--staged", "--all"):
@@ -650,7 +678,8 @@ class CiFast(unittest.TestCase):
             os.symlink("lib/" + name, os.path.join(self.r.dir, name))
         self.r.git("add", "-A")
         self.r.write("notes.txt", "not json\n")
-        os.symlink("notes.txt", os.path.join(self.r.dir, "new.json"))
+        for name in ("new.json", "new.py"):
+            os.symlink("notes.txt", os.path.join(self.r.dir, name))
         self.r.git("add", "-A")
         for mode in ("--staged", "--all"):
             self.passes(mode)
@@ -660,9 +689,10 @@ class CiFast(unittest.TestCase):
             import yaml  # noqa: F401
         except ImportError:
             self.skipTest("PyYAML is not installed")
-        for text in ("version: {{ version }}\n", "a: 2026-99-99\n"):
+        for text, why in (("a: 1\nversion: {{ version }}\n", "found unhashable key (line 2)"), ("a: 2026-99-99\n", "month must be in 1..12"),
+                          ("a: [\n", "(line 2)")):
             self.r.write("v.yaml", text)
-            self.blocked("parse")
+            self.assertIn(why, self.blocked("parse"))
         for text in ("a: !Sub '${x}'\nb: !GetAtt [a, b]\nc: !Ref\n  d: 1\n",
                      "emoji_index: !!python/name:material.extensions.emoji.twemoji\n",
                      "<<: !include common.yaml\na: 1\n", "<<: [!include a.yaml, {b: 1}]\na: 1\n", "x: &a {b: 1}\ny:\n  <<: *a\n",

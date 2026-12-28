@@ -99,7 +99,7 @@ def tool_json(tool, cmd, cwd, data=None):
         except ValueError:
             pass
     why = " ".join(redact(r.stderr.decode("utf-8", "replace")).split())
-    why = why if len(why) <= 240 else "... " + why[-236:]  # the reason stands at the end, after a long path
+    why = why if len(why) <= 400 else why[:200] + " ... " + why[-195:]  # the reason stands at the end, after a long path
     return None, (tool, 0, why or f"exit {r.returncode}")
 
 
@@ -156,6 +156,9 @@ def parse_problem(path, text):
         elif path.endswith((".yaml", ".yml")) and yaml:
             list(yaml.load_all(text, Loader=any_tag_loader()))
     except Exception as e:  # noqa: BLE001 — any parse error is the finding
+        mark = getattr(e, "problem_mark", None)  # PyYAML's first line says only what it was doing
+        if mark is not None:
+            return redact(f"{e.problem} (line {mark.line + 1})")[:200]
         return redact(str(e)).splitlines()[0][:200]
     return None
 
@@ -271,7 +274,7 @@ def check(cwd, staged=False, base=None):
         files = changed_files(cwd, diff_args)
     else:
         files = tracked_files(cwd)
-    problems, secret, other_encoding = [], set(), set()
+    problems, secret, other_encoding, read = [], set(), set(), set()
     for path, old_path in files:
         new = blob(cwd, new_ref, path) if ratchet else read_file(cwd, path)
         if new is None:
@@ -292,7 +295,8 @@ def check(cwd, staged=False, base=None):
             other_encoding.add(path)
         if have_ruff and (is_script or path in other_encoding or (ratchet and path.endswith(".py"))):
             name = path + ".py" if is_script else path
-            tools.append(lambda d, name=name: ruff_findings(cwd, name, d, ruff_args))
+            tools.append(lambda d, name=name: ruff_findings(
+                cwd, name, d, ruff_args + ["--force-exclude"] * (name in other_encoding)))  # as in the tree run
         if have_sc and is_shell:
             tools.append(lambda d: shellcheck_findings(cwd, d))
         for tool in tools:
@@ -318,6 +322,7 @@ def check(cwd, staged=False, base=None):
                 if ratchet and old is not None else collections.Counter()
             grew = {m for m, k in collections.Counter(m for _, m in unit_now).items() if k > had[m]}
             problems += [(path, ln, "systemd", m) for ln, m in unit_now if m in grew]
+        read.add(path)
         secret |= {(path, n) for n, line in enumerate(text.split("\n"), 1) if SECRET.search(line)}
         lines = added_lines(cwd, path, diff_args, old_path)
         if lines is None:
@@ -341,6 +346,11 @@ def check(cwd, staged=False, base=None):
             problems.append((".", 0, failed[0], failed[2]))
         for f in found or []:
             code, path = f["code"] or "E999", f["filename"].removeprefix(str(cwd_abs(cwd)) + "/")
+            if os.path.islink(f"{cwd}/{path}"):
+                continue
+            if path not in read or path.endswith(".ipynb"):  # not tracked, too large; a notebook's rows count from its cell
+                if SECRET.search((read_file(cwd, path) or b"").decode("utf-8", "replace")):
+                    secret.add((path, f["location"]["row"]))
             if HARD.match(code) and not (code == "E902" and path in other_encoding):  # checked above
                 problems.append((path, f["location"]["row"], code, f["message"]))
     # a linter may quote a token, or a piece of one: `sk-ant-…` without quotes is several names to Python
