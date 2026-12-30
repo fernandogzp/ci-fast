@@ -678,6 +678,33 @@ class CiFast(unittest.TestCase):
             rc, out = self.unit(text, name)
             self.assertEqual(rc, 0, (name, out))
 
+    def test_where_the_value_of_a_unit_ends(self):
+        end = "\n[Install]\nWantedBy=default.target\n"
+        for name, body, bad in (("an empty line ends it", "ExecStart=/bin/echo a \\\n  b \\\n\n[Install]\nWantedBy=default.target\n", None),
+                                ("... and what follows is read", "ExecStart=/bin/echo a \\\n\nOnFailure=x\n", "OnFailure"),
+                                ("a space behind the backslash ends it", "ExecStart=/bin/echo a \\ \nOnFailure=x\n", "OnFailure"),
+                                ("two backslashes are a letter", "ExecStart=/bin/echo a \\\\\nOnFailure=x\n", "OnFailure"),
+                                ("a comment in between does not end it", "ExecStart=/bin/echo a \\\n# note\n  OnFailure=x\n" + end, None)):
+            rc, out = self.unit("[Service]\n" + body)
+            self.assertEqual(rc, 1 if bad else 0, (name, out))
+            if bad:
+                self.assertIn(f"{bad}= belongs in [Unit]", out)
+
+    def test_other_files_that_end_in_service_pass_and_nothing_of_them_is_printed(self):
+        avahi = '<?xml version="1.0" standalone=\'no\'?>\n<service-group>\n  <service><type>_x._tcp</type><port n="1">80</port></service>\n</service-group>\n'
+        for text in (avahi, '{% set name = "x" %}\n[Service]\nExecStart=/bin/true\n'):
+            self.assertEqual(self.unit(text)[0], 0, text)
+        rc, out = self.unit("QUJDREVGR0g=\n[Service]\nExecStart=/bin/true\n")
+        self.assertNotIn("QUJD", out)
+
+    def test_direction_marks_pass_in_a_file_with_right_to_left_text(self):
+        for name, text in (("he.json", '{"a": "\u05e9\u05dc\u05d5\u05dd \u200eGitHub\u200e!",\n "b": "\u200eGitHub\u200e"}\n'), ("README.ar.md", "\u0645\u0631\u062d\u0628\u0627 \u200fci-fast\u061c\n")):
+            self.r.write(name, text)
+            self.passes()
+            self.r.write(name, text + "x \u202e y\n" if name.endswith("md") else text.replace("GitHub", "Git\u202eHub", 1))
+            self.blocked("bidi")
+            self.r.git("rm", "-qf", name)
+
     def test_marks_that_turn_the_reading_direction_block_and_joiners_pass(self):
         for mark in "\u200e\u200f\u061c\u202e\u2066\u200b":
             self.r.write("a.txt", f"x = {mark}1\n")
