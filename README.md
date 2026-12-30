@@ -115,9 +115,12 @@ This is its real output:
 ```
 test_a_broken_ruff_config_blocks (__main__.CiFast.test_a_broken_ruff_config_blocks) ... ok
 test_a_byte_order_mark_at_the_start_passes (__main__.CiFast.test_a_byte_order_mark_at_the_start_passes) ... ok
+test_a_comment_behind_a_section_header_blocks (__main__.CiFast.test_a_comment_behind_a_section_header_blocks) ... ok
 test_a_declared_encoding_is_used_and_a_missing_or_wrong_one_blocks (__main__.CiFast.test_a_declared_encoding_is_used_and_a_missing_or_wrong_one_blocks) ... ok
 test_a_file_whose_name_is_not_utf8_is_checked (__main__.CiFast.test_a_file_whose_name_is_not_utf8_is_checked) ... ok
 test_a_file_whose_name_starts_with_a_dash_is_checked (__main__.CiFast.test_a_file_whose_name_starts_with_a_dash_is_checked) ... ok
+test_a_key_before_the_first_section_of_a_unit (__main__.CiFast.test_a_key_before_the_first_section_of_a_unit) ... ok
+test_a_key_in_the_wrong_section_of_a_unit (__main__.CiFast.test_a_key_in_the_wrong_section_of_a_unit) ... ok
 test_a_link_in_place_of_a_file_is_not_read_as_code (__main__.CiFast.test_a_link_in_place_of_a_file_is_not_read_as_code) ... ok
 test_a_markdown_heading_is_not_a_conflict_marker (__main__.CiFast.test_a_markdown_heading_is_not_a_conflict_marker) ... ok
 test_a_parser_says_nothing_about_a_file_with_a_token (__main__.CiFast.test_a_parser_says_nothing_about_a_file_with_a_token) ... ok
@@ -126,6 +129,7 @@ test_a_real_conflict_in_markdown_blocks (__main__.CiFast.test_a_real_conflict_in
 test_a_removed_line_is_not_flagged_as_an_added_line (__main__.CiFast.test_a_removed_line_is_not_flagged_as_an_added_line) ... ok
 test_a_ruff_message_does_not_print_a_token (__main__.CiFast.test_a_ruff_message_does_not_print_a_token) ... ok
 test_a_script_that_names_python_by_path_is_checked (__main__.CiFast.test_a_script_that_names_python_by_path_is_checked) ... ok
+test_a_section_header_without_its_bracket_blocks (__main__.CiFast.test_a_section_header_without_its_bracket_blocks) ... ok
 test_a_shellcheck_that_fails_blocks (__main__.CiFast.test_a_shellcheck_that_fails_blocks) ... ok
 test_a_token_with_dashes_is_not_printed_in_pieces (__main__.CiFast.test_a_token_with_dashes_is_not_printed_in_pieces) ... ok
 test_a_yaml_value_that_does_not_load_names_its_line (__main__.CiFast.test_a_yaml_value_that_does_not_load_names_its_line) ... ok
@@ -143,6 +147,7 @@ test_all_mode_reports_ruff_problems (__main__.CiFast.test_all_mode_reports_ruff_
 test_all_mode_ruff_output_names_the_file_relative_to_the_repo (__main__.CiFast.test_all_mode_ruff_output_names_the_file_relative_to_the_repo) ... ok
 test_all_mode_ruff_problems_name_the_file_relative_to_the_repo (__main__.CiFast.test_all_mode_ruff_problems_name_the_file_relative_to_the_repo) ... ok
 test_an_accent_after_the_coding_declaration_is_fine (__main__.CiFast.test_an_accent_after_the_coding_declaration_is_fine) ... ok
+test_an_extension_in_capitals_is_the_same_kind_of_file (__main__.CiFast.test_an_extension_in_capitals_is_the_same_kind_of_file) ... ok
 test_an_old_yaml_value_that_does_not_load_does_not_hide_new_broken_syntax (__main__.CiFast.test_an_old_yaml_value_that_does_not_load_does_not_hide_new_broken_syntax) ... ok
 test_an_unknown_base_says_so_without_a_traceback (__main__.CiFast.test_an_unknown_base_says_so_without_a_traceback) ... ok
 test_base_mode_judges_the_whole_branch (__main__.CiFast.test_base_mode_judges_the_whole_branch) ... ok
@@ -152,6 +157,7 @@ test_broken_toml_blocks (__main__.CiFast.test_broken_toml_blocks) ... ok
 test_check_without_mode_arguments_scans_all_tracked_files (__main__.CiFast.test_check_without_mode_arguments_scans_all_tracked_files) ... ok
 test_clean_change_passes (__main__.CiFast.test_clean_change_passes) ... ok
 test_conflict_marker_blocks (__main__.CiFast.test_conflict_marker_blocks) ... ok
+test_direction_marks_pass_in_a_file_with_right_to_left_text (__main__.CiFast.test_direction_marks_pass_in_a_file_with_right_to_left_text) ... ok
 test_file_exactly_at_the_size_limit_passes (__main__.CiFast.test_file_exactly_at_the_size_limit_passes) ... ok
 test_file_grown_past_the_limit_from_exactly_the_limit_blocks (__main__.CiFast.test_file_grown_past_the_limit_from_exactly_the_limit_blocks) ... ok
 test_file_with_shell_shebang_is_checked (__main__.CiFast.test_file_with_shell_shebang_is_checked) ... ok
@@ -165,6 +171,7 @@ test_large_file_reports_line_zero (__main__.CiFast.test_large_file_reports_line_
 test_large_file_size_message_uses_kb_from_the_limit (__main__.CiFast.test_large_file_size_message_uses_kb_from_the_limit) ... ok
 test_main_returns_zero_on_a_clean_run (__main__.CiFast.test_main_returns_zero_on_a_clean_run) ... ci-fast: clean (0.0s)
 ok
+test_marks_that_turn_the_reading_direction_block_and_joiners_pass (__main__.CiFast.test_marks_that_turn_the_reading_direction_block_and_joiners_pass) ... ok
 test_mode_argument_is_required (__main__.CiFast.test_mode_argument_is_required) ... ok
 test_moving_a_file_with_old_debt_passes (__main__.CiFast.test_moving_a_file_with_old_debt_passes) ... ok
 test_no_piece_of_a_token_from_a_notebook_or_an_untracked_file (__main__.CiFast.test_no_piece_of_a_token_from_a_notebook_or_an_untracked_file) ... ok
@@ -172,9 +179,11 @@ test_no_piece_of_a_token_is_printed_where_the_token_itself_is_not_reported (__ma
 test_no_piece_of_a_token_where_a_lone_carriage_return_ends_a_line (__main__.CiFast.test_no_piece_of_a_token_where_a_lone_carriage_return_ends_a_line) ... ok
 test_non_unit_path_is_ignored_by_the_checker (__main__.CiFast.test_non_unit_path_is_ignored_by_the_checker) ... ok
 test_nul_after_the_binary_prefix_is_not_skipped (__main__.CiFast.test_nul_after_the_binary_prefix_is_not_skipped) ... ok
+test_other_files_that_end_in_service_pass_and_nothing_of_them_is_printed (__main__.CiFast.test_other_files_that_end_in_service_pass_and_nothing_of_them_is_printed) ... ok
 test_parse_error_message_keeps_at_most_200_chars (__main__.CiFast.test_parse_error_message_keeps_at_most_200_chars) ... ok
 test_parse_problem_jsonl_returns_the_line_prefixed_error (__main__.CiFast.test_parse_problem_jsonl_returns_the_line_prefixed_error) ... ok
 test_private_key_headers_block (__main__.CiFast.test_private_key_headers_block) ... ok
+test_private_keys_of_other_programs_block (__main__.CiFast.test_private_keys_of_other_programs_block) ... ok
 test_python_in_another_encoding_is_checked_not_refused (__main__.CiFast.test_python_in_another_encoding_is_checked_not_refused) ... ok
 test_renaming_a_file_into_a_checked_type_checks_all_of_it (__main__.CiFast.test_renaming_a_file_into_a_checked_type_checks_all_of_it) ... ok
 test_repo_ruff_config_is_used_when_present (__main__.CiFast.test_repo_ruff_config_is_used_when_present) ... ok
@@ -193,20 +202,21 @@ test_staged_secret_is_found_with_a_textconv (__main__.CiFast.test_staged_secret_
 test_staged_secret_is_found_with_an_external_diff (__main__.CiFast.test_staged_secret_is_found_with_an_external_diff) ... ok
 test_systemd_key_already_misplaced_does_not_block_a_later_change (__main__.CiFast.test_systemd_key_already_misplaced_does_not_block_a_later_change) ... ok
 test_systemd_key_in_the_wrong_section_blocks (__main__.CiFast.test_systemd_key_in_the_wrong_section_blocks) ... ok
-test_systemd_line_with_unclosed_section_bracket_is_ignored (__main__.CiFast.test_systemd_line_with_unclosed_section_bracket_is_ignored) ... ok
 test_systemd_reports_the_real_line_number (__main__.CiFast.test_systemd_reports_the_real_line_number) ... ok
 test_the_time_it_reports_is_the_time_it_took (__main__.CiFast.test_the_time_it_reports_is_the_time_it_took) ... ok
 test_tsconfig_may_have_comments_and_other_json_may_not (__main__.CiFast.test_tsconfig_may_have_comments_and_other_json_may_not) ... ok
 test_unknown_base_revision_fails_instead_of_reporting_clean (__main__.CiFast.test_unknown_base_revision_fails_instead_of_reporting_clean) ... ok
 test_unknown_section_in_a_unit_blocks (__main__.CiFast.test_unknown_section_in_a_unit_blocks) ... ok
 test_valid_systemd_unit_has_no_problems (__main__.CiFast.test_valid_systemd_unit_has_no_problems) ... ok
+test_what_systemd_takes_passes (__main__.CiFast.test_what_systemd_takes_passes) ... ok
+test_where_the_value_of_a_unit_ends (__main__.CiFast.test_where_the_value_of_a_unit_ends) ... ok
 test_without_tomllib_it_still_runs_and_says_toml_was_not_checked (__main__.CiFast.test_without_tomllib_it_still_runs_and_says_toml_was_not_checked) ... ok
 test_x_dash_section_prefix_passes_the_checker (__main__.CiFast.test_x_dash_section_prefix_passes_the_checker) ... ok
 test_yaml_that_does_not_load_blocks (__main__.CiFast.test_yaml_that_does_not_load_blocks) ... ok
 test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks (__main__.CiFast.test_yaml_with_a_custom_tag_passes_and_broken_yaml_blocks) ... ok
 
 ----------------------------------------------------------------------
-Ran 90 tests in 24.069s
+Ran 100 tests in 24.583s
 
 OK
 ```
