@@ -25,7 +25,8 @@ between you and an unrelated fix.
   accepted by systemd and silently ignored, so the alert you wired never fires.
 - **Merge-conflict markers.** A line of `=======` alone is a heading in a `.md` or `.rst` file that holds no other
   marker.
-- **Invisible characters**: bidi and zero-width characters that make code read differently from what it does.
+- **Invisible characters**: bidi and zero-width characters that make code read differently from what it does. The two joiners
+  that emoji and some scripts need (U+200C, U+200D) pass.
 - **Secret-shaped strings**: private key headers and a short list of well-known token formats. The value is
   never printed: what ruff says about that line, or a parser about that file, is not shown either.
 - **Files over 2 MB.**

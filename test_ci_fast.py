@@ -217,9 +217,11 @@ class CiFast(unittest.TestCase):
         out = self.blocked("systemd")
         self.assertIn("job.service:6: systemd OnFailure= belongs in [Unit]", out)
 
-    def test_systemd_line_with_unclosed_section_bracket_is_ignored(self):
-        self.r.write("job.service", "[Broken\nExecStart=/bin/true\n")
-        self.passes()
+    def test_a_section_header_without_its_bracket_blocks(self):
+        rc, out = self.unit("[Service\nExecStart=/bin/true\nOnFailure=x\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("job.service:1: systemd broken section header", out)
+        self.assertEqual(out.count("job.service:"), 1)
 
     def test_valid_systemd_unit_has_no_problems(self):
         self.r.write("job.service", "[Unit]\nDescription=job\n\n[Service]\nExecStart=/bin/true\n")
@@ -636,6 +638,46 @@ class CiFast(unittest.TestCase):
         self.r.commit("it was there before")
         self.r.write("t.py", line + "y = 1\n" + line)
         self.assertNotIn(tail, self.blocked("secret"))
+
+    def unit(self, text, name="job.service"):
+        self.r.write(name, text)
+        return self.r.run("--staged")
+
+    def test_a_key_in_the_wrong_section_of_a_unit(self):
+        for name, text, key, home, where in (
+                ("a.service", "[Unit]\nExecStart=/bin/true\n", "ExecStart", "Service", "Unit"), ("a.service", "[Service]\nWantedBy=x\n", "WantedBy", "Install", "Service"),
+                ("a.service", "[Service]\nRequisite=x\n", "Requisite", "Unit", "Service"), ("a.service", "[Service]\nConditionHost=x\n", "ConditionHost", "Unit", "Service"),
+                ("a.timer", "[Unit]\nOnCalendar=daily\n", "OnCalendar", "Timer", "Unit"), ("a.service", "[Install]\nAfter=x\n", "After", "Unit", "Install"),
+                ("a.timer", "[Timer]\nStartLimitBurst=3\n", "StartLimitBurst", "Unit", "Timer"), ("a.service", "\ufeff[Service]\nOnFailure=x\n", "OnFailure", "Unit", "Service")):
+            rc, out = self.unit(text, name)
+            self.assertEqual(rc, 1, (text, out))
+            self.assertIn(f"{key}= belongs in [{home}]; systemd ignores it in [{where}]", out)
+
+    def test_a_key_before_the_first_section_of_a_unit(self):
+        rc, out = self.unit("OnFailure=x\n[Service]\nExecStart=/bin/true\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("job.service:1: systemd OnFailure= stands before the first section", out)
+
+    def test_what_systemd_takes_passes(self):
+        for name, text in (("a.service", "# After=x\n[Unit]\nDescription=x\n[Service]\nStartLimitBurst=3\nStartLimitInterval=10\nExecStart=/bin/echo a \\\n  After=b \\\n# note\n  WantedBy=c\n"
+                            "Environment=After=1\nUnheardOf=1\n[Install]\nWantedBy=default.target\n[X-Mine]\nAfter=x\n"),
+                           ("a.timer", "[Timer]\nOnCalendar=daily\nPersistent=true\nUnit=b.service\n[Install]\nWantedBy=timers.target\n"),
+                           ("a.path", "[Path]\nPathChanged=/x\n"), ("a.socket", "[Socket]\nListenStream=1\nAccept=yes\n")):
+            rc, out = self.unit(text, name)
+            self.assertEqual(rc, 0, (name, out))
+
+    def test_marks_that_turn_the_reading_direction_block_and_joiners_pass(self):
+        for mark in "\u200e\u200f\u061c\u202e\u2066\u200b":
+            self.r.write("a.txt", f"x = {mark}1\n")
+            self.assertIn("a.txt:1", self.blocked("bidi"))
+        self.r.write("a.txt", "a family: \U0001f468\u200d\U0001f469 and a joiner\u200c here\n")
+        self.passes()
+
+    def test_an_extension_in_capitals_is_the_same_kind_of_file(self):
+        for name, text in (("a.JSON", "{"), ("a.Yaml", "a: ["), ("a.JSONL", "{}\n{\n")):
+            self.r.write(name, text)
+            self.assertIn(name, self.blocked("parse"))
+            self.r.git("rm", "-qf", name)
 
     def test_an_old_yaml_value_that_does_not_load_does_not_hide_new_broken_syntax(self):
         try:
