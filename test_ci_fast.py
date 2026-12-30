@@ -653,6 +653,18 @@ class CiFast(unittest.TestCase):
             self.assertEqual(rc, 1, (text, out))
             self.assertIn(f"{key}= belongs in [{home}]; systemd ignores it in [{where}]", out)
 
+    def test_private_keys_of_other_programs_block(self):
+        for head in ("---- BEGIN SSH2 {}PRIVATE KEY ----".format("ENCRYPTED "), "---- BEGIN SSH2 {}PRIVATE KEY ----".format(""), "PuTTY-User-Key-File-{}: ssh-ed25519".format(3)):
+            self.r.write("key.txt", head + "\nx\n")
+            self.assertIn("key.txt:1", self.blocked("secret"))
+        self.r.write("key.txt", "---- BEGIN SSH2 PUBLIC KEY ----\n")
+        self.passes()
+
+    def test_a_comment_behind_a_section_header_blocks(self):
+        rc, out = self.unit("[Unit]\nDescription=x\n[Service] # the service\nOnFailure=x\n")
+        self.assertEqual(rc, 1)
+        self.assertIn("job.service:3: systemd broken section header", out)
+
     def test_a_key_before_the_first_section_of_a_unit(self):
         rc, out = self.unit("OnFailure=x\n[Service]\nExecStart=/bin/true\n")
         self.assertEqual(rc, 1)
