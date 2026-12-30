@@ -21,12 +21,12 @@ between you and an unrelated fix.
 - **Shell scripts** (`.sh`, or a first line that names `sh` or `bash`), with shellcheck, errors only.
 - **JSON, JSONL, TOML and YAML** must load. Custom YAML tags such as `!Ref` pass, and what they stand for is not checked.
   `tsconfig*.json`, `jsconfig*.json`, `devcontainer.json` and `.vscode/*.json` may hold comments and trailing commas.
-- **systemd units.** Unknown sections, and keys in the wrong section. `OnFailure=` under `[Service]` is
+- **systemd units.** Unknown sections, a broken section header, and keys in the wrong section or before the first one. `OnFailure=` under `[Service]` is
   accepted by systemd and silently ignored, so the alert you wired never fires.
 - **Merge-conflict markers.** A line of `=======` alone is a heading in a `.md` or `.rst` file that holds no other
   marker.
 - **Invisible characters**: bidi and zero-width characters that make code read differently from what it does. The two joiners
-  that emoji and some scripts need (U+200C, U+200D) pass.
+  that emoji and some scripts need (U+200C, U+200D) pass, and so do plain direction marks in a file with Hebrew or Arabic text.
 - **Secret-shaped strings**: private key headers and a short list of well-known token formats. The value is
   never printed: what ruff says about that line, or a parser about that file, is not shown either.
 - **Files over 2 MB.**
@@ -211,8 +211,8 @@ Ran 90 tests in 24.069s
 OK
 ```
 
-To see that the tests can fail, I ran the same 90 against the script as it was before this round of fixes
-(commit `05a2396`): 39 went red.
+To see that the tests can fail, I ran the same 100 against the script as it was before this round of fixes
+(commit `8b522fa`): 9 went red.
 
 ## Limits
 
